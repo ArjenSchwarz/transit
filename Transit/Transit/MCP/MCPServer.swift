@@ -157,6 +157,20 @@ extension MCPServer {
         activeServer = nil
         await currentServer.serviceGroup.triggerGracefulShutdown()
         await currentServer.task.value
+        endServingActivity()
+    }
+
+    /// Held from launch until the listener stops or exits, so in-flight
+    /// requests and graceful shutdown are not throttled by App Nap.
+    private func beginServingActivity() {
+        guard servingActivity == nil else { return }
+        servingActivity = backgroundActivity.begin()
+    }
+
+    private func endServingActivity() {
+        guard let servingActivity else { return }
+        self.servingActivity = nil
+        backgroundActivity.end(servingActivity)
     }
 
     /// Ignore completion from a listener replaced by a newer generation.
@@ -166,6 +180,7 @@ extension MCPServer {
         listenerScope = nil
         toolHandler.setTaskQueryAdmission(open: false)
         activeServer = nil
+        endServingActivity()
         toolHandler.finishToolListChangeSessions()
         if let failure { startError = failure }
     }
@@ -175,6 +190,7 @@ extension MCPServer {
         let currentGeneration = serverGeneration
         startError = nil
 
+        beginServingActivity()
         toolHandler.openToolListSubscriptions()
         toolHandler.setTaskQueryAdmission(open: true)
         let scope = UUID()

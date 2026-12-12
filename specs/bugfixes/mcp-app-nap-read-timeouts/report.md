@@ -1,7 +1,7 @@
 # Bugfix Report: MCP reads time out while Transit is App Napped
 
 **Date:** 2026-12-12
-**Status:** Investigated — fix not yet implemented (approach awaiting approval)
+**Status:** Fixed in code; not yet verified against an installed build
 **Ticket:** T-2455
 
 ## Description of the Issue
@@ -53,9 +53,13 @@ This also explains the earlier observations: reads measured 0.25–0.39 s on a f
 
 ## Resolution for the Issue
 
-Pending approval of the approach.
+**Changes made:**
+- `Transit/Transit/MCP/MCPServerBackgroundActivity.swift` - new injectable wrapper around `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` and `endActivity`.
+- `Transit/Transit/MCP/MCPServer.swift` - begin the activity in `launchServer`, end it after graceful shutdown in `tearDownCurrentServer` and in `listenerDidExit` (covers a failed bind). At most one token is held.
 
-**Proposed:** hold a `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` token while the MCP listener is running, and end it when the listener stops. This opts the process out of App Nap without preventing system sleep.
+**Approach rationale:** the activity opts the process out of App Nap for exactly as long as it is serving requests, without preventing system sleep. Disabling the MCP server in Settings releases it. The approach was approved by the user on 2026-12-13.
+
+**Trade-off:** while the MCP server is enabled, Transit is never napped, so its timers are not coalesced and sudden/automatic termination is disabled. The app is otherwise idle, so the energy cost is small.
 
 **Alternatives considered:**
 - Per-request activity — lower idle energy cost, but the request is accepted and queued by already-throttled threads, and the token churns on every call. More moving parts for little gain.
@@ -65,27 +69,40 @@ Pending approval of the approach.
 
 ## Regression Test
 
-To be added with the fix: the activity is begun when the listener starts, ended when it stops or exits, and not duplicated across restart.
+**Test file:** `Transit/TransitTests/MCPServerBackgroundActivityTests.swift` (extension of `MCPServerLifecycleTests`)
+**Test names:** `listenerHoldsBackgroundActivityUntilStopped`, `restartHoldsExactlyOneBackgroundActivity`, `failedBindReleasesBackgroundActivity`, `invalidPortTakesNoBackgroundActivity`
+
+**What it verifies:** exactly one activity is held while a listener is active (including across a repeated start and a restart), and none after stop, after a failed bind, or for an invalid port. Before the fix the first three failed because the server never began an activity.
+
+**Run command:** `make test-quick TEST_TARGETS=TransitTests/MCPServerLifecycleTests`
+
+The tests use a recording fake. They prove the listener lifecycle drives the activity correctly; they cannot prove macOS stops napping the app. That needs the manual check below.
 
 ## Affected Files
 
 | File | Change |
 |------|--------|
-| _pending_ | |
+| `Transit/Transit/MCP/MCPServerBackgroundActivity.swift` | New activity wrapper |
+| `Transit/Transit/MCP/MCPServer.swift` | Hold the activity for the listener's lifetime |
+| `Transit/TransitTests/MCPServerBackgroundActivityTests.swift` | Regression tests |
+| `docs/agent-notes/mcp-server.md` | App Nap gotcha and diagnostic hint |
+| `CHANGELOG.md` | Fixed entry |
 
 ## Verification
 
 **Automated:**
-- [ ] Regression test passes
-- [ ] Full test suite passes
-- [ ] Linters/validators pass
+- [x] Regression tests pass: three of the four failed before the fix (red at commit c36e1819) and all four pass after it.
+- [ ] Full test suite passes: `make test-quick` ran 2,477 checks with one failure, `MCPPortfolioModernAcceptanceTests.discoverySchemasAndStatelessValidationRejectBeforeCapture`. The same test fails on unmodified `origin/main` (b37fcfec), so it is inherited and not addressed here. iOS and UI suites were not run; the change is macOS-only and has no UI.
+- [x] Linters/validators pass (`make lint`).
 
-**Manual verification:**
-- After installing a build with the fix: leave Transit in the background under load, confirm thread priority stays out of the priority-4 band (`ps -M -p <pid>`) and that reads return within budget.
+**Manual verification (not yet done — needs an installed build):**
+- Install a build with the fix and leave Transit in the background under load.
+- Confirm `ps -M -p <pid>` shows thread priorities out of the priority-4 band and `pmset -g assertions` lists the "Serving MCP requests" activity.
+- Confirm MCP reads return within budget and no new records appear in `MCPReadFailures.json`.
 
 ## Prevention
 
-- An app that serves requests while in the background needs an explicit activity assertion; add this to `docs/agent-notes/mcp-server.md` with the fix.
+- An app that serves requests while in the background needs an explicit activity assertion. Recorded in `docs/agent-notes/mcp-server.md`.
 - When a timeout has `physicalCount=1` and a healthy store, check process scheduling priority before optimising queries.
 
 ## Related

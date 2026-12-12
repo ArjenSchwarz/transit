@@ -22,6 +22,7 @@ Claude Code ←→ HTTP POST + request-scoped POST/SSE /mcp (localhost:3141) ←
 - `Transit/Transit/MCP/MCPToolHandler.swift` — Tool dispatch, handler methods, helpers
 - `Transit/Transit/MCP/MCPToolDefinitions.swift` — Tool schema definitions (extracted for file length)
 - `Transit/Transit/MCP/MCPServer.swift` — Hummingbird server lifecycle and modern HTTP routing
+- `Transit/Transit/MCP/MCPServerBackgroundActivity.swift` — injectable activity assertion held while the listener runs (App Nap opt-out)
 - `Transit/Transit/MCP/MCPServer+Responses.swift` — shared JSON response encoding and header construction
 - `Transit/Transit/MCP/MCPRequestContext.swift` — request context retaining the NIO channel for disconnect observation
 - `Transit/Transit/MCP/MCPServer+ToolListNotifications.swift` — request-scoped POST subscription negotiation and SSE framing
@@ -147,6 +148,7 @@ MCPToolHandler, App Intents, and IntentHelpers all delegate to these methods rat
 
 ## Gotchas
 
+- **App Nap (T-2455)**: Transit is normally idle and not frontmost when agents call it, so macOS naps it and runs every thread at priority 4 with throttled I/O. On a busy machine bounded reads then miss the 4.85 s cutoff and every call returns `READ_TIMEOUT` (`phase=capture`/`validation`, `physicalCount=1`). `MCPServer` therefore holds a `.userInitiatedAllowingIdleSystemSleep` activity from listener launch until stop/exit. When timeouts appear with a healthy store, check `ps -M -p <pid>` first: priority 4 on all threads means the process is throttled, not that a query is slow. See `specs/bugfixes/mcp-app-nap-read-timeouts/report.md`.
 - `nonisolated` on struct/enum declarations is essential in this project due to `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. Without it, all types inherit MainActor isolation, breaking Codable conformance on NIO threads.
 - Modern request IDs are nonnull strings or signed64-bit integral numbers. Missing IDs/client notifications are rejected without dispatch; a tools/call notification cannot mutate data. Internal legacy decoder types do not define the exposed route.
 - `ByteBuffer(data:)` requires explicit `import NIOFoundationCompat` — not available from just `import Hummingbird`.
