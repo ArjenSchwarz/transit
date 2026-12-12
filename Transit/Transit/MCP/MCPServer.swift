@@ -40,8 +40,13 @@ final class MCPServer {
     /// instead of a bare "Stopped".
     private(set) var startError: String?
 
-    init(toolHandler: MCPToolHandler, readCoordinator: MCPReadCoordinator? = nil) {
+    private let backgroundActivity: MCPServerBackgroundActivity
+    private var servingActivity: NSObjectProtocol?
+
+    init(toolHandler: MCPToolHandler, readCoordinator: MCPReadCoordinator? = nil,
+         backgroundActivity: MCPServerBackgroundActivity = .system) {
         self.toolHandler = toolHandler
+        self.backgroundActivity = backgroundActivity
         self.readCoordinator = readCoordinator ?? toolHandler.readCoordinator
         precondition(self.readCoordinator === toolHandler.readCoordinator)
     }
