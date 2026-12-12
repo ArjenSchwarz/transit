@@ -1,6 +1,6 @@
 # Bugfix Report: MCP reads time out while Transit is App Napped
 
-**Date:** 2026-12-12 (investigation), 2026-12-13 (fix)
+**Date:** 2026-12-12 (investigation), 2026-12-13 (fix). All dates and times are local (AEDT, UTC+11).
 **Status:** Fixed in code; not yet verified against an installed build
 **Ticket:** T-2455
 
