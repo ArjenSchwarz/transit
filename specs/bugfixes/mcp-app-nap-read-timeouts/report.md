@@ -1,6 +1,6 @@
 # Bugfix Report: MCP reads time out while Transit is App Napped
 
-**Date:** 2026-12-12
+**Date:** 2026-12-12 (investigation), 2026-12-13 (fix)
 **Status:** Fixed in code; not yet verified against an installed build
 **Ticket:** T-2455
 
@@ -57,7 +57,7 @@ This also explains the earlier observations: reads measured 0.25–0.39 s on a f
 - `Transit/Transit/MCP/MCPServerBackgroundActivity.swift` - new injectable wrapper around `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` and `endActivity`.
 - `Transit/Transit/MCP/MCPServer.swift` - begin the activity in `launchServer`, end it after graceful shutdown in `tearDownCurrentServer` and in `listenerDidExit` (covers a failed bind). At most one token is held.
 
-**Approach rationale:** the activity opts the process out of App Nap for exactly as long as it is serving requests, without preventing system sleep. Disabling the MCP server in Settings releases it. The approach was approved by the user on 2026-12-13.
+**Approach rationale:** the activity opts the process out of App Nap for exactly as long as it is serving requests, without preventing system sleep. Disabling the MCP server in Settings releases it. The user approved the approach on 2026-12-13, after the investigation was presented and before the fix was implemented.
 
 **Trade-off:** while the MCP server is enabled, Transit is never napped, so its timers are not coalesced and sudden/automatic termination is disabled. The app is otherwise idle, so the energy cost is small.
 
@@ -92,7 +92,7 @@ The tests use a recording fake. They prove the listener lifecycle drives the act
 
 **Automated:**
 - [x] Regression tests pass: three of the four failed before the fix (red at commit c36e1819) and all four pass after it.
-- [ ] Full test suite passes: `make test-quick` ran 2,477 checks with one failure, `MCPPortfolioModernAcceptanceTests.discoverySchemasAndStatelessValidationRejectBeforeCapture`. The same test fails on unmodified `origin/main` (b37fcfec), so it is inherited and not addressed here. iOS and UI suites were not run; the change is macOS-only and has no UI.
+- [ ] Full test suite passes: `make test-quick` ran 2,477 tests: 2,476 passed and one failed, `MCPPortfolioModernAcceptanceTests.discoverySchemasAndStatelessValidationRejectBeforeCapture`. The same test fails on unmodified `origin/main` (b37fcfec), so it is inherited and not addressed here. iOS and UI suites were not run; the change is macOS-only and has no UI.
 - [x] Linters/validators pass (`make lint`).
 
 **Manual verification (not yet done — needs an installed build):**

@@ -60,6 +60,7 @@ extension MCPServerLifecycleTests {
         await server.restart(port: port)
         try #require(await waitUntilListening(port: port))
         #expect(recorder.active.count == 1, "A restart must not leak or drop the activity")
+        #expect(recorder.began == 2, "A restart must end the old activity and begin a new one")
 
         await server.stop()
         #expect(recorder.active.isEmpty)
