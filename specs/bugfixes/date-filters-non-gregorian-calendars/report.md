@@ -6,7 +6,7 @@
 
 ## Description of the Issue
 
-`DateFilterHelpers` parsed the documented `YYYY-MM-DD` machine input with a calendar copied from `Calendar.current`, keeping its identifier. On a device using the Buddhist calendar, `2026-08-03` round-trips as the same string but is Gregorian 1483-08-03. Japanese and other calendars can shift or reject dates. This affects `QueryTasksIntent` and the visual Find Tasks absolute filters.
+`DateFilterHelpers` parsed the documented `YYYY-MM-DD` machine input with a calendar copied from `Calendar.current`, keeping its identifier. On a device using the Buddhist calendar, `2026-08-03` round-trips as the same string but is Gregorian 1483-08-03. Japanese and other calendars can shift or reject dates. This affects `QueryTasksIntent`, the only caller that parses date strings. The ticket also named the visual Find Tasks absolute filters, but that intent takes `Date` parameters and never parses a string, so it was not affected.
 
 ## Investigation Summary
 

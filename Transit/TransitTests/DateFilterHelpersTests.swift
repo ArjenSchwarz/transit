@@ -49,9 +49,9 @@ struct DateFilterHelpersTests {
         #expect(parsed == nil)
     }
 
-    @Test func parseAbsoluteFilterUsesCurrentCalendarAndTimeZone() {
-        var calendar = Calendar.current
-        calendar.locale = Locale(identifier: "en_US_POSIX")
+    @Test func parseAbsoluteFilterUsesGregorianCalendarInCurrentTimeZone() {
+        // T-2082: ISO dates are Gregorian whatever the host calendar is.
+        var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current
         let expected = calendar.date(from: DateComponents(year: 2026, month: 7, day: 20))!
 
