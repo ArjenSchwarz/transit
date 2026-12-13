@@ -31,21 +31,7 @@ struct MCPPortfolioModernAcceptanceTests {
                 #expect(version["const"] as? Int == 1)
                 #expect(tool["inputSchema"] is [String: Any])
             }
-            let valid = try MCPPortfolioModernHTTPHarness.request(tool: "query_project_summaries", arguments: initial)
-            let missing = Data("""
-                {"jsonrpc":"2.0","id":2382,"method":"tools/call",
-                 "params":{"name":"query_project_summaries","arguments":{}}}
-                """.utf8)
-            let oldVersion = Data(try #require(String(data: valid, encoding: .utf8))
-                .replacingOccurrences(of: "2026-07-28", with: "2025-03-26").utf8)
-            let cases = [
-                Rejected(body: Data("[".utf8) + valid + Data("]".utf8), code: -32600),
-                Rejected(body: missing, code: -32602),
-                Rejected(body: valid, method: "tools/list", code: -32020),
-                Rejected(body: valid, tool: "query_tasks", code: -32020),
-                Rejected(body: valid, version: "2025-03-26", code: -32020),
-                Rejected(body: oldVersion, version: "2025-03-26", code: -32022)
-            ]
+            let cases = try rejectedCases()
             for invalid in cases {
                 let rejected = try await MCPPortfolioModernHTTPHarness.post(
                     responder: MCPServer.makeRouter(handler: env.handler).buildResponder(), body: invalid.body,
@@ -55,6 +41,7 @@ struct MCPPortfolioModernAcceptanceTests {
                 #expect((envelope["error"] as? [String: Any])?["code"] as? Int == invalid.code)
                 #expect(envelope["result"] == nil)
             }
+            try await expectMetadataFreeCallRefusedByTool(env)
             #expect(env.fetchCount.value == 0)
             let accounting = try env.handler.reusableSnapshots.get().domain.accounting(
                 for: env.handler.reusableSnapshots.get().publicationStoreID)
@@ -178,6 +165,46 @@ private extension MCPPortfolioModernAcceptanceTests {
         var tool = "query_project_summaries"
         var version = "2026-07-28"
         let code: Int
+    }
+
+    /// Requests the transport must reject with HTTP 400 before any tool runs.
+    func rejectedCases() throws -> [Rejected] {
+        let valid = try MCPPortfolioModernHTTPHarness.request(tool: "query_project_summaries", arguments: initial)
+        // Supplied metadata is still validated strictly: a non-string version is rejected.
+        let malformedMetadata = Data("""
+            {"jsonrpc":"2.0","id":2382,"method":"tools/call",
+             "params":{"name":"query_project_summaries","arguments":{},
+             "_meta":{"io.modelcontextprotocol/protocolVersion":20260728,
+                      "io.modelcontextprotocol/clientCapabilities":{}}}}
+            """.utf8)
+        let oldVersion = Data(try #require(String(data: valid, encoding: .utf8))
+            .replacingOccurrences(of: "2026-07-28", with: "2025-03-26").utf8)
+        return [
+            Rejected(body: Data("[".utf8) + valid + Data("]".utf8), code: -32600),
+            Rejected(body: malformedMetadata, code: -32602),
+            Rejected(body: valid, method: "tools/list", code: -32020),
+            Rejected(body: valid, tool: "query_tasks", code: -32020),
+            Rejected(body: valid, version: "2025-03-26", code: -32020),
+            Rejected(body: oldVersion, version: "2025-03-26", code: -32022)
+        ]
+    }
+
+    /// T-2623: a request without `_meta` is accepted for client compatibility (#263).
+    /// The tool refuses its empty arguments, still before any capture.
+    func expectMetadataFreeCallRefusedByTool(_ env: Environment) async throws {
+        let metadataFree = Data("""
+            {"jsonrpc":"2.0","id":2382,"method":"tools/call",
+             "params":{"name":"query_project_summaries","arguments":{}}}
+            """.utf8)
+        let accepted = try await MCPPortfolioModernHTTPHarness.post(
+            responder: MCPServer.makeRouter(handler: env.handler).buildResponder(), body: metadataFree,
+            tool: "query_project_summaries")
+        #expect(accepted.status == .ok)
+        let toolResult = try result(accepted)
+        #expect(toolResult["isError"] as? Bool == true)
+        let structured = try #require(toolResult["structuredContent"] as? [String: Any])
+        let payload = try #require((structured["source"] as? [String: Any])?["payload"] as? [String: Any])
+        #expect((payload["error"] as? [String: Any])?["code"] as? String == "INVALID_INPUT")
     }
 
     @MainActor final class FetchCount { var value = 0 }
