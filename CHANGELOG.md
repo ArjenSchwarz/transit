@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2129: Report SwiftData lookup failures in the visual Add Comment intent as `INTERNAL_ERROR` storage failures instead of `TASK_NOT_FOUND`. The MCP resolvers named in the ticket no longer exist; current MCP write lookups already map unexpected errors to `INTERNAL_ERROR`.
+
 - T-2139: `QueryTasksIntent` with `milestoneDisplayId` now returns `INTERNAL_ERROR` when the milestone lookup fails with a storage error, instead of a successful empty array. Only a genuine no-match returns `[]`; duplicate handling is unchanged.
 - T-2623: Update the modern MCP acceptance test for the metadata-free compatibility contract. It still expected requests without `_meta` to be rejected, so the macOS unit suite failed on `main`. It now asserts that malformed supplied metadata is rejected and that a metadata-free call is accepted and refused by the tool without a capture.
 
