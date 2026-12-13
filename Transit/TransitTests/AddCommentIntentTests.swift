@@ -179,4 +179,43 @@ struct AddCommentIntentTests {
         let comments = try svc.comment.fetchComments(for: task.id)
         #expect(comments.count == 1)
     }
+
+    // MARK: - Storage Failure [T-2129]
+
+    private struct FetchFailure: Swift.Error, CustomStringConvertible {
+        var description: String { "simulated task lookup fetch failure" }
+    }
+
+    private struct FailingFetcher: ModelFetching {
+        func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+            throw FetchFailure()
+        }
+    }
+
+    @Test(arguments: ["42", "00000000-0000-0000-0000-000000000001"])
+    func lookupStorageFailureIsInternalErrorNotTaskNotFound(identifier: String) throws {
+        let svc = try makeServices()
+        let failingTasks = TaskService(
+            modelContext: svc.context,
+            displayIDAllocator: DisplayIDAllocator(store: InMemoryCounterStore()),
+            fetcher: FailingFetcher()
+        )
+
+        do {
+            try AddCommentIntent.execute(
+                taskIdentifier: identifier,
+                commentText: "Hello",
+                authorName: "Tester",
+                isAgent: false,
+                services: .init(taskService: failingTasks, commentService: svc.comment)
+            )
+            Issue.record("Expected a storage failure")
+        } catch let error as VisualIntentError {
+            guard case .storageFailure = error else {
+                Issue.record("Expected storageFailure, got \(error)")
+                return
+            }
+            #expect(error.code == "INTERNAL_ERROR")
+        }
+    }
 }
