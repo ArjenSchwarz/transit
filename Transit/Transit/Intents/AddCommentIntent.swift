@@ -73,10 +73,13 @@ struct AddCommentIntent: AppIntent {
             throw VisualIntentError.duplicateIdentifier(
                 "More than one task uses identifier '\(taskIdentifier)'."
             )
-        } catch {
+        } catch TaskService.Error.taskNotFound {
             throw VisualIntentError.taskNotFound(
                 "No task matching '\(taskIdentifier)'."
             )
+        } catch {
+            // Any other failure is a storage read error, not a missing identifier. [T-2129]
+            throw VisualIntentError.storageFailure("Failed to look up task: \(error)")
         }
 
         let trimmed = commentText
