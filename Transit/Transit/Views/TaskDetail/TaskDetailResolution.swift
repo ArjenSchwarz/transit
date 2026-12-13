@@ -9,7 +9,11 @@ enum TaskDetailResolution {
 
     @MainActor
     static func resolve(_ id: UUID, using lookup: (UUID) throws -> TransitTask?) -> TaskDetailResolution {
-        if let task = try? lookup(id) { return .found(task) }
-        return .notFound
+        do {
+            if let task = try lookup(id) { return .found(task) }
+            return .notFound
+        } catch {
+            return .failed
+        }
     }
 }

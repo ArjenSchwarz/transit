@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2202: The macOS task detail window now shows a "Couldn't Load Task" state with a Retry button when the task lookup fails with a storage error, instead of "Task Not Found". "Task Not Found" is shown only when the lookup succeeds and finds nothing.
+
 - T-2069: Task queries by milestone name now reject a project holding more than one same-named milestone (`AMBIGUOUS_MILESTONE` in the App Intent, `AMBIGUOUS_FILTER` for unscoped and scoped MCP `query_tasks`) instead of returning a union; same-named milestones in different projects still aggregate. Scoped MCP queries were already fixed.
 
 - T-2082: Absolute `YYYY-MM-DD` date filters in Query Tasks are now parsed with a fixed Gregorian calendar in the local time zone, so a Buddhist, Japanese or other non-Gregorian device calendar no longer shifts or rejects the date. Relative ranges such as "this-week" still follow the user's calendar.

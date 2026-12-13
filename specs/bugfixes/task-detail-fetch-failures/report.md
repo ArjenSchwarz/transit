@@ -1,7 +1,7 @@
 # Bugfix Report: Task Detail Fetch Failures
 
 **Date:** 2026-12-14
-**Status:** Investigating
+**Status:** Fixed
 
 ## Description of the Issue
 
@@ -20,7 +20,9 @@
 
 ## Resolution for the Issue
 
-_To be filled in after the fix._
+`TaskDetailResolution.resolve` returns `.found`, `.notFound` (successful empty lookup) or `.failed` (lookup threw). `TaskDetailWindowView` renders a "Couldn't Load Task" `ContentUnavailableView` with a Retry button for `.failed`; Retry bumps a `@State` counter that the computed `resolution` reads, so the lookup re-runs. The user-facing text does not include the raw error. The new state was not viewed on screen.
+
+**Files:** `Transit/Transit/Views/TaskDetail/TaskDetailResolution.swift`, `TaskDetailWindowView.swift`, `CHANGELOG.md`.
 
 ## Regression Test
 
