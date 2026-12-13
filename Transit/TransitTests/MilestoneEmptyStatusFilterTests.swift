@@ -54,23 +54,27 @@ struct MilestoneEmptyStatusFilterTests {
         fixture.context.insert(alpha)
         fixture.context.insert(beta)
         fixture.context.insert(Milestone(name: "Release 1", project: alpha, displayID: .permanent(1)))
-        fixture.context.insert(Milestone(name: "Release 2", project: beta, displayID: .permanent(2)))
+        let done = Milestone(name: "Release 2", project: beta, displayID: .permanent(2))
+        done.status = .done
+        fixture.context.insert(done)
         try fixture.context.save()
         let source = Source(fixture)
         let service = MCPReadService(source: source, monitor: MCPImportEvidenceMonitor(
             syncActive: false, storeIdentifier: nil), snapshots: MCPTaskQuerySnapshotStore())
+        func run(_ args: [String: Any]) throws -> [String] {
+            let request = service.captureRequest(tool: "query_milestones", arguments: args,
+                selection: .milestones, includeComments: false, query: nil)
+            return names(try MCPReadProjection.milestones(try source.capture(request), arguments: args))
+        }
         for base in Self.combinations {
             var withEmpty = base
             withEmpty["status"] = [String]()
-            func run(_ args: [String: Any]) throws -> [String] {
-                let request = service.captureRequest(tool: "query_milestones", arguments: args,
-                    selection: .milestones, includeComments: false, query: nil)
-                return names(try MCPReadProjection.milestones(try source.capture(request), arguments: args))
-            }
             let absent = try run(base)
             #expect(!absent.isEmpty)
             #expect(try run(withEmpty) == absent, "arguments \(base)")
         }
+        // A non-empty status array must still filter: the fix only relaxes the empty case.
+        #expect(try run(["status": ["done"]]) == ["Release 2"])
     }
 }
 #endif
