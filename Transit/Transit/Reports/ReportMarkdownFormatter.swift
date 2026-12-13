@@ -60,7 +60,7 @@ enum ReportMarkdownFormatter {
         if milestone.isAbandoned {
             return "- ~~\(milestone.displayID): \(name)~~ (Abandoned, \(taskLabel))"
         }
-        return "- \(milestone.displayID): \(name) (\(taskLabel))"
+        return "- \(milestone.displayID): \(name) (Done, \(taskLabel))"
     }
 
     private static func formatTask(_ task: ReportTask) -> String {
