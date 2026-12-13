@@ -17,6 +17,9 @@ enum FailureCode: String, Codable, Sendable {
     case staleId = "stale-id"
     case commentFailed = "comment-failed"
     case counterAdvanceFailed = "counter-advance-failed"
+    /// Reading the loser from the store failed (T-1769). Distinct from `staleId`:
+    /// nothing is known about the record, so no write is attempted.
+    case fetchFailed = "fetch-failed"
 }
 
 // MARK: - DuplicateReport
