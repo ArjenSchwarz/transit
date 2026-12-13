@@ -85,7 +85,7 @@ struct IntentEndToEndTests {
         // Retrieve via visual FindTasksIntent
         let findResults = try FindTasksIntent.execute(
             filters: makeFindFilters(type: .bug, project: entity),
-            taskService: svc.task
+            taskService: svc.task, projectService: svc.project
         )
 
         #expect(findResults.contains { $0.taskId == createResult.taskId })
@@ -128,7 +128,7 @@ struct IntentEndToEndTests {
         // Find via visual FindTasksIntent with status + project filter
         let findResults = try FindTasksIntent.execute(
             filters: makeFindFilters(project: entity, status: .inProgress),
-            taskService: svc.task
+            taskService: svc.task, projectService: svc.project
         )
 
         #expect(findResults.contains { $0.name == "Status Flow Task" && $0.status == "in-progress" })
@@ -152,7 +152,7 @@ struct IntentEndToEndTests {
         let entity = ProjectEntity.from(project)
         let findResults = try FindTasksIntent.execute(
             filters: makeFindFilters(type: .chore, project: entity),
-            taskService: svc.task
+            taskService: svc.task, projectService: svc.project
         )
 
         #expect(findResults.contains { $0.id == taskId })
@@ -182,20 +182,20 @@ struct IntentEndToEndTests {
 
         // Filter by type AND project
         let bugsInAlpha = try FindTasksIntent.execute(
-            filters: makeFindFilters(type: .bug, project: entityA), taskService: svc.task
+            filters: makeFindFilters(type: .bug, project: entityA), taskService: svc.task, projectService: svc.project
         )
         #expect(bugsInAlpha.count == 1)
         #expect(bugsInAlpha.first?.name == "Bug in Alpha")
 
         // Filter by project only
         let alphaResults = try FindTasksIntent.execute(
-            filters: makeFindFilters(project: entityA), taskService: svc.task
+            filters: makeFindFilters(project: entityA), taskService: svc.task, projectService: svc.project
         )
         #expect(alphaResults.count == 2)
 
         // Filter by type AND project B
         let bugsInBeta = try FindTasksIntent.execute(
-            filters: makeFindFilters(type: .bug, project: entityB), taskService: svc.task
+            filters: makeFindFilters(type: .bug, project: entityB), taskService: svc.task, projectService: svc.project
         )
         #expect(bugsInBeta.count == 1)
         #expect(bugsInBeta.first?.name == "Bug in Beta")

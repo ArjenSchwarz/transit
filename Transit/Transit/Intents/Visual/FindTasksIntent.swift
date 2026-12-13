@@ -124,6 +124,9 @@ struct FindTasksIntent: AppIntent {
     @Dependency
     private var taskService: TaskService
 
+    @Dependency
+    private var projectService: ProjectService
+
     @MainActor
     func perform() async throws -> some ReturnsValue<[TaskEntity]> {
         let entities = try Self.execute(
@@ -138,7 +141,8 @@ struct FindTasksIntent: AppIntent {
                 lastStatusChangeFromDate: lastStatusChangeFromDate,
                 lastStatusChangeToDate: lastStatusChangeToDate
             ),
-            taskService: taskService
+            taskService: taskService,
+            projectService: projectService
         )
         return .result(value: entities)
     }
@@ -146,7 +150,11 @@ struct FindTasksIntent: AppIntent {
     // MARK: - Logic (testable without @Dependency)
 
     @MainActor
-    static func execute(filters: Filters, taskService: TaskService) throws -> [TaskEntity] {
+    static func execute(
+        filters: Filters,
+        taskService: TaskService,
+        projectService: ProjectService
+    ) throws -> [TaskEntity] {
         let completionRange = try buildDateRange(
             option: filters.completionDateFilter,
             from: filters.completionFromDate,
@@ -160,6 +168,8 @@ struct FindTasksIntent: AppIntent {
             toDate: filters.lastStatusChangeToDate,
             fieldName: "lastStatusChangeDate"
         )
+
+        try resolveSelectedProject(filters.project, projectService: projectService)
 
         let tasks = try taskService.fetchAllTasks()
             .sorted { $0.lastStatusChangeDate > $1.lastStatusChangeDate }
@@ -198,6 +208,23 @@ struct FindTasksIntent: AppIntent {
 
         let entities = TaskEntityQuery.entities(from: filtered)
         return Array(entities.prefix(maxResults))
+    }
+
+    /// A deleted project reports PROJECT_NOT_FOUND instead of silently matching nothing [T-2238].
+    @MainActor
+    private static func resolveSelectedProject(
+        _ project: ProjectEntity?,
+        projectService: ProjectService
+    ) throws {
+        guard let project else { return }
+        switch projectService.findProject(id: project.projectId) {
+        case .success:
+            return
+        case .failure(.storageFailure(let hint)):
+            throw VisualIntentError.storageFailure(hint)
+        case .failure:
+            throw VisualIntentError.projectNotFound("Selected project no longer exists.")
+        }
     }
 
     @MainActor

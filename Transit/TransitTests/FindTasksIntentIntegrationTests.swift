@@ -17,6 +17,7 @@ struct FindTasksIntentIntegrationTests {
     private struct TestEnv {
         let context: ModelContext
         let taskService: TaskService
+        let projectService: ProjectService
     }
 
     private func makeEnv() throws -> TestEnv {
@@ -26,7 +27,8 @@ struct FindTasksIntentIntegrationTests {
         let allocator = DisplayIDAllocator(store: store)
         return TestEnv(
             context: context,
-            taskService: TaskService(modelContext: context, displayIDAllocator: allocator)
+            taskService: TaskService(modelContext: context, displayIDAllocator: allocator),
+            projectService: ProjectService(modelContext: context)
         )
     }
 
@@ -94,7 +96,8 @@ struct FindTasksIntentIntegrationTests {
                 lastStatusChangeFromDate: nil,
                 lastStatusChangeToDate: nil
             ),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
 
         #expect(entities.count == 1)
@@ -137,7 +140,8 @@ struct FindTasksIntentIntegrationTests {
                 lastStatusChangeFromDate: nil,
                 lastStatusChangeToDate: nil
             ),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
 
         #expect(entities.isEmpty)

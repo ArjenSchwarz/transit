@@ -36,12 +36,20 @@ private func makeFindFilters(
     )
 }
 
+private struct ThrowingProjectFetcher: ModelFetching {
+    struct Failure: Swift.Error {}
+    func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+        throw Failure()
+    }
+}
+
 @MainActor @Suite(.serialized)
 // swiftlint:disable:next type_body_length
 struct FindTasksIntentTests {
     private struct TestEnv {
         let context: ModelContext
         let taskService: TaskService
+        let projectService: ProjectService
     }
 
     private func makeEnv() throws -> TestEnv {
@@ -51,7 +59,8 @@ struct FindTasksIntentTests {
         let allocator = DisplayIDAllocator(store: store)
         return TestEnv(
             context: context,
-            taskService: TaskService(modelContext: context, displayIDAllocator: allocator)
+            taskService: TaskService(modelContext: context, displayIDAllocator: allocator),
+            projectService: ProjectService(modelContext: context)
         )
     }
 
@@ -104,7 +113,11 @@ struct FindTasksIntentTests {
                 lastStatusChangeDate: now
             )
         )
-        let result = try FindTasksIntent.execute(filters: makeFindFilters(), taskService: env.taskService)
+        let result = try FindTasksIntent.execute(
+            filters: makeFindFilters(),
+            taskService: env.taskService,
+            projectService: env.projectService
+        )
         #expect(result.count == 2)
         #expect(result[0].name == "Newest")
         #expect(result[1].name == "Oldest")
@@ -152,13 +165,12 @@ struct FindTasksIntentTests {
         )
         let result = try FindTasksIntent.execute(
             filters: makeFindFilters(
-                type: .feature,
-                project: ProjectEntity.from(alpha),
-                status: .done,
+                type: .feature, project: ProjectEntity.from(alpha), status: .done,
                 completionDateFilter: .today,
                 lastStatusChangeDateFilter: .today
             ),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
         #expect(result.map(\.name) == ["Expected"])
     }
@@ -201,7 +213,8 @@ struct FindTasksIntentTests {
                 completionFromDate: dayMinus2,
                 completionToDate: dayMinus1
             ),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
         #expect(result.count == 1)
         #expect(result[0].name == "In Range")
@@ -242,7 +255,8 @@ struct FindTasksIntentTests {
                 lastStatusChangeFromDate: dayMinus1,
                 lastStatusChangeToDate: today
             ),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
         #expect(result.count == 1)
         #expect(result[0].name == "In Range")
@@ -265,7 +279,11 @@ struct FindTasksIntentTests {
                 )
             )
         }
-        let result = try FindTasksIntent.execute(filters: makeFindFilters(), taskService: env.taskService)
+        let result = try FindTasksIntent.execute(
+            filters: makeFindFilters(),
+            taskService: env.taskService,
+            projectService: env.projectService
+        )
         #expect(result.count == 200)
         #expect(result.first?.name == "Task 204")
         #expect(result.last?.name == "Task 5")
@@ -287,7 +305,8 @@ struct FindTasksIntentTests {
         )
         let result = try FindTasksIntent.execute(
             filters: makeFindFilters(status: .abandoned),
-            taskService: env.taskService
+            taskService: env.taskService,
+            projectService: env.projectService
         )
         #expect(result.isEmpty)
     }
@@ -304,7 +323,8 @@ struct FindTasksIntentTests {
                     completionFromDate: tomorrow,
                     completionToDate: today
                 ),
-                taskService: env.taskService
+                taskService: env.taskService,
+                projectService: env.projectService
             )
             Issue.record("Expected an inverted completion range to throw")
         } catch let error as VisualIntentError {
@@ -324,11 +344,53 @@ struct FindTasksIntentTests {
                     lastStatusChangeFromDate: tomorrow,
                     lastStatusChangeToDate: today
                 ),
-                taskService: env.taskService
+                taskService: env.taskService,
+                projectService: env.projectService
             )
             Issue.record("Expected an inverted last-status-change range to throw")
         } catch let error as VisualIntentError {
             #expect(error == .invalidDate("lastStatusChangeDate from date must be before to date"))
+        }
+    }
+
+    // MARK: - Stale project selection [T-2238]
+
+    @Test func executeThrowsProjectNotFoundWhenSelectedProjectWasDeleted() throws {
+        let env = try makeEnv()
+        let project = makeProject(in: env.context, name: "Doomed")
+        let entity = ProjectEntity.from(project)
+        env.context.delete(project)
+        try env.context.save()
+
+        do {
+            _ = try FindTasksIntent.execute(
+                filters: makeFindFilters(project: entity),
+                taskService: env.taskService,
+                projectService: env.projectService
+            )
+            Issue.record("Expected a deleted project to throw")
+        } catch let error as VisualIntentError {
+            #expect(error == .projectNotFound("Selected project no longer exists."))
+        }
+    }
+
+    @Test func executeThrowsStorageFailureWhenProjectLookupFetchFails() throws {
+        let env = try makeEnv()
+        let project = makeProject(in: env.context, name: "Present")
+        let failing = ProjectService(modelContext: env.context, fetcher: ThrowingProjectFetcher())
+
+        do {
+            _ = try FindTasksIntent.execute(
+                filters: makeFindFilters(project: ProjectEntity.from(project)),
+                taskService: env.taskService,
+                projectService: failing
+            )
+            Issue.record("Expected a failing project fetch to throw")
+        } catch let error as VisualIntentError {
+            guard case .storageFailure = error else {
+                Issue.record("Expected storageFailure but got \(error)")
+                return
+            }
         }
     }
 }
