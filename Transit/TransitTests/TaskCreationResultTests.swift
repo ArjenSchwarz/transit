@@ -70,4 +70,23 @@ struct TaskCreationResultTests {
         #expect(subtitle.contains("T-42"))
         #expect(subtitle.localizedCaseInsensitiveContains("idea"))
     }
+
+    // T-2239: subtitle must use the user-facing status label, not capitalized raw values.
+    private func subtitle(status: String) -> String {
+        let result = TaskCreationResult(
+            id: UUID().uuidString, taskId: UUID(), displayId: 5, name: "N", status: status,
+            projectId: UUID(), projectName: "Proj"
+        )
+        return result.displayRepresentation.subtitle.map { String(localized: $0) } ?? ""
+    }
+
+    @Test func displayRepresentationUsesCanonicalStatusLabels() {
+        #expect(subtitle(status: "in-progress") == "Proj • T-5 • In Progress")
+        #expect(subtitle(status: "ready-for-review") == "Proj • T-5 • Ready for Review")
+        #expect(subtitle(status: "ready-for-implementation") == "Proj • T-5 • Ready for Implementation")
+    }
+
+    @Test func displayRepresentationFallsBackForUnknownStatus() {
+        #expect(subtitle(status: "on-hold") == "Proj • T-5 • On Hold")
+    }
 }

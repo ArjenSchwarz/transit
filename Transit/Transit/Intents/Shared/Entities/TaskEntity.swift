@@ -26,7 +26,7 @@ struct TaskEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(
             title: "\(name)",
-            subtitle: "\(type.capitalized) • \(status.capitalized)"
+            subtitle: "\(type.capitalized) • \(TaskStatus.displayName(forRawValue: status))"
         )
     }
 

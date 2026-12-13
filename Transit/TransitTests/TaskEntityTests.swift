@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import SwiftData
 import Testing
@@ -47,5 +48,25 @@ struct TaskEntityTests {
         #expect(throws: VisualIntentError.self) {
             _ = try TaskEntity.from(task)
         }
+    }
+
+    // T-2239: subtitle must use the user-facing status label, not capitalized raw values.
+    private func subtitle(status: String) -> String {
+        let entity = TaskEntity(
+            id: UUID().uuidString, taskId: UUID(), displayId: 1, name: "N", status: status,
+            type: "bug", projectId: UUID(), projectName: "P", lastStatusChangeDate: Date(), completionDate: nil
+        )
+        return entity.displayRepresentation.subtitle.map { String(localized: $0) } ?? ""
+    }
+
+    @Test func displayRepresentationUsesCanonicalStatusLabels() {
+        #expect(subtitle(status: "in-progress") == "Bug • In Progress")
+        #expect(subtitle(status: "ready-for-review") == "Bug • Ready for Review")
+        #expect(subtitle(status: "ready-for-implementation") == "Bug • Ready for Implementation")
+        #expect(subtitle(status: "idea") == "Bug • Idea")
+    }
+
+    @Test func displayRepresentationFallsBackForUnknownStatus() {
+        #expect(subtitle(status: "on-hold") == "Bug • On Hold")
     }
 }
