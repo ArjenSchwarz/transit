@@ -25,4 +25,4 @@
 
 ## Regression Tests
 
-`DateFilterHelpersTests`: parsing under Buddhist, Japanese, Islamic Umm al-Qura, Republic of China and Persian calendars asserts the Gregorian instant; Buddhist round-trip through an ISO8601 formatter; Japanese leap-day and invalid-date handling. A fixed Pacific/Auckland time zone is used.
+`DateFilterHelpersNonGregorianTests`: parsing under Buddhist, Japanese, Islamic Umm al-Qura, Republic of China and Persian calendars asserts the Gregorian instant; Buddhist round-trip through an ISO8601 formatter; Japanese leap-day and invalid-date handling. These use a fixed Pacific/Auckland time zone. One further case parses a range under a Buddhist calendar and checks it against `dateInRange`; it uses the host time zone because the absolute comparison does.
