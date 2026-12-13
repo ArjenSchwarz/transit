@@ -208,6 +208,9 @@ struct ReportView: View {
             } else {
                 Text(milestone.name)
                     .fontWeight(.medium)
+                Text("(Done)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Text(milestone.taskCountLabel)

@@ -38,7 +38,7 @@ struct ReportMarkdownFormatterMilestoneTests {
 
         let output = ReportMarkdownFormatter.format(data)
         #expect(output.contains("### Milestones"))
-        #expect(output.contains("- M-1: v1.0 (3 tasks)"))
+        #expect(output.contains("- M-1: v1.0 (Done, 3 tasks)"))
     }
 
     @Test("Markdown omits milestones section when no milestones")
@@ -115,7 +115,7 @@ struct ReportMarkdownFormatterMilestoneTests {
         )
 
         let output = ReportMarkdownFormatter.format(data)
-        #expect(output.contains("- M-1: Solo (1 task)"))
+        #expect(output.contains("- M-1: Solo (Done, 1 task)"))
     }
 
     @Test("Task line includes milestone name suffix")

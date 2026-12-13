@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2154: Completed milestone entries in the in-app report and the Markdown report now show the Done status, matching Abandoned milestones (`M-1 Name (Done) 3 tasks` in the app, `- M-1: Name (Done, 3 tasks)` in Markdown).
+
 - T-1769: Duplicate display ID cleanup no longer reports a storage read failure as `stale-id` ("Task not found" / "Display ID changed since scan"). A failed read of a loser task or milestone now ends that group with the new `fetch-failed` failure code and no reassignment is written.
 
 - T-2083: Add regression tests pinning that whitespace-only names are rejected with `INVALID_INPUT` by the MCP `create_task`, `create_milestone` and `create_project` tools, and by `update_task` renames (the defect itself was already fixed by the write-path rewrite).
