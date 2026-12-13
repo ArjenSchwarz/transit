@@ -32,25 +32,27 @@ struct DisplayIDMaintenanceFetchFailureTests {
     }
 
     private struct Env {
+        /// Owns the in-memory store for the lifetime of the test.
+        let testContainer: TestModelContainer
         let context: ModelContext
         let service: DisplayIDMaintenanceService
         let taskStore: InMemoryCounterStore
         let milestoneStore: InMemoryCounterStore
-        let loserId: UUID
+        /// Records sharing display ID 5, oldest first: index 0 wins, the rest are losers.
+        let recordIds: [UUID]
     }
 
     private enum Kind { case task, milestone }
-    private enum Failing { case live, probe(call: Int) }
+    private enum Failing { case live(call: Int), probe(call: Int) }
 
-    private func makeEnv(_ kind: Kind, failing: Failing) throws -> Env {
-        let container = try TestModelContainer()
-        let context = container.context
+    private func makeEnv(_ kind: Kind, failing: Failing, records: Int = 2) throws -> Env {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
         let project = Project(name: "P", description: "", gitRepo: nil, colorHex: "#FF0000")
         context.insert(project)
-        let loserId = UUID()
-        for index in 0..<2 {
+        let recordIds = (0..<records).map { _ in UUID() }
+        for (index, id) in recordIds.enumerated() {
             let date = Date(timeIntervalSince1970: Double(1000 * (index + 1)))
-            let id = index == 1 ? loserId : UUID()
             switch kind {
             case .task:
                 let task = TransitTask(name: "T\(index)", type: .feature, project: project, displayID: .permanent(5))
@@ -68,10 +70,10 @@ struct DisplayIDMaintenanceFetchFailureTests {
 
         let lookup: DisplayIDRecordLookup
         switch failing {
-        case .live:
+        case .live(let call):
             lookup = DisplayIDRecordLookup(
                 modelContext: context,
-                liveFetcher: FlakyFetcher(context: context, failingCalls: [1])
+                liveFetcher: FlakyFetcher(context: context, failingCalls: [call])
             )
         case .probe(let call):
             lookup = DisplayIDRecordLookup(
@@ -89,9 +91,22 @@ struct DisplayIDMaintenanceFetchFailureTests {
             lookup: lookup
         )
         return Env(
-            context: context, service: service,
-            taskStore: taskStore, milestoneStore: milestoneStore, loserId: loserId
+            testContainer: testContainer, context: context, service: service,
+            taskStore: taskStore, milestoneStore: milestoneStore, recordIds: recordIds
         )
+    }
+
+    /// Reads the committed display ID through a fresh context.
+    private func storedDisplayId(_ env: Env, _ kind: Kind, id: UUID) throws -> Int? {
+        let probe = ModelContext(env.context.container)
+        switch kind {
+        case .task:
+            return try #require(try probe.fetch(FetchDescriptor<TransitTask>(
+                predicate: #Predicate { $0.id == id })).first).permanentDisplayId
+        case .milestone:
+            return try #require(try probe.fetch(FetchDescriptor<Milestone>(
+                predicate: #Predicate { $0.id == id })).first).permanentDisplayId
+        }
     }
 
     private func assertFetchFailedWithoutWrite(
@@ -104,23 +119,31 @@ struct DisplayIDMaintenanceFetchFailureTests {
         #expect(group.reassignments.isEmpty)
 
         // The loser keeps its scanned ID and (for tasks) gets no audit comment.
-        let probe = ModelContext(env.context.container)
-        let id = env.loserId
-        switch kind {
-        case .task:
-            let task = try #require(try probe.fetch(FetchDescriptor<TransitTask>(
-                predicate: #Predicate { $0.id == id })).first)
-            #expect(task.permanentDisplayId == 5)
+        #expect(try storedDisplayId(env, kind, id: env.recordIds[1]) == 5)
+        if case .task = kind {
+            let probe = ModelContext(env.context.container)
             #expect(try probe.fetch(FetchDescriptor<Transit.Comment>()).isEmpty)
-        case .milestone:
-            let milestone = try #require(try probe.fetch(FetchDescriptor<Milestone>(
-                predicate: #Predicate { $0.id == id })).first)
-            #expect(milestone.permanentDisplayId == 5)
         }
     }
 
+    /// The second loser's read fails: the first loser's reassignment is kept and
+    /// reported, and the loop stops before the third loser.
+    private func assertLaterFailureKeepsEarlierReassignment(_ kind: Kind) async throws {
+        let env = try makeEnv(kind, failing: .live(call: 2), records: 4)
+        let result = await env.service.reassignDuplicates()
+        let group = try #require(result.groups.first)
+        #expect(group.failure?.code == .fetchFailed)
+        #expect(group.reassignments.map(\.id) == [env.recordIds[1]])
+
+        let newId = try #require(group.reassignments.first?.newDisplayId)
+        #expect(newId != 5)
+        #expect(try storedDisplayId(env, kind, id: env.recordIds[1]) == newId)
+        #expect(try storedDisplayId(env, kind, id: env.recordIds[2]) == 5)
+        #expect(try storedDisplayId(env, kind, id: env.recordIds[3]) == 5)
+    }
+
     @Test func taskLiveFetchFailureIsFetchFailed() async throws {
-        let env = try makeEnv(.task, failing: .live)
+        let env = try makeEnv(.task, failing: .live(call: 1))
         try await assertFetchFailedWithoutWrite(env, .task)
     }
 
@@ -135,7 +158,7 @@ struct DisplayIDMaintenanceFetchFailureTests {
     }
 
     @Test func milestoneLiveFetchFailureIsFetchFailed() async throws {
-        let env = try makeEnv(.milestone, failing: .live)
+        let env = try makeEnv(.milestone, failing: .live(call: 1))
         try await assertFetchFailedWithoutWrite(env, .milestone)
     }
 
@@ -147,6 +170,14 @@ struct DisplayIDMaintenanceFetchFailureTests {
     @Test func milestonePostAllocationProbeFailureIsFetchFailedWithoutWrite() async throws {
         let env = try makeEnv(.milestone, failing: .probe(call: 2))
         try await assertFetchFailedWithoutWrite(env, .milestone)
+    }
+
+    @Test func taskLaterLoserFetchFailureKeepsEarlierReassignment() async throws {
+        try await assertLaterFailureKeepsEarlierReassignment(.task)
+    }
+
+    @Test func milestoneLaterLoserFetchFailureKeepsEarlierReassignment() async throws {
+        try await assertLaterFailureKeepsEarlierReassignment(.milestone)
     }
 
     @Test func fetchFailedRawValue() {

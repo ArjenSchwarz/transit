@@ -27,6 +27,8 @@ struct DisplayIDRecordLookup {
         self.probeFetcher = probeFetcher
     }
 
+    /// Deliberately a new transient context per read: a cached context would serve
+    /// its own snapshot instead of the committed store value. Do not cache.
     private var probe: any ModelFetching {
         probeFetcher ?? ModelContext(modelContext.container)
     }
