@@ -11,8 +11,10 @@ struct TaskDetailWindowView: View {
     @State private var isEditing = false
     @State private var retryCount = 0
 
+    /// Not cached: the lookup runs on every body pass, so a transient failure
+    /// can also clear on any other re-render, not only on Retry.
     private var resolution: TaskDetailResolution {
-        _ = retryCount // Reading it makes Retry re-run the lookup.
+        _ = retryCount // Read so that bumping it in Retry invalidates the body.
         return TaskDetailResolution.resolve(taskID) {
             try TaskLinkNavigationResolver.resolve($0, in: modelContext)
         }

@@ -20,7 +20,7 @@
 
 ## Resolution for the Issue
 
-`TaskDetailResolution.resolve` returns `.found`, `.notFound` (successful empty lookup) or `.failed` (lookup threw). `TaskDetailWindowView` renders a "Couldn't Load Task" `ContentUnavailableView` with a Retry button for `.failed`; Retry bumps a `@State` counter that the computed `resolution` reads, so the lookup re-runs. The user-facing text does not include the raw error. The new state was not viewed on screen.
+`TaskDetailResolution.resolve` returns `.found`, `.notFound` (successful empty lookup) or `.failed` (lookup threw). `TaskDetailWindowView` renders a "Couldn't Load Task" `ContentUnavailableView` with a Retry button for `.failed`; Retry bumps a `@State` counter that the computed `resolution` reads, so the lookup re-runs. The user-facing text does not include the raw error; the error is logged with `Logger` (category `TaskDetail`). The new state was not viewed on screen.
 
 **Files:** `Transit/Transit/Views/TaskDetail/TaskDetailResolution.swift`, `TaskDetailWindowView.swift`, `CHANGELOG.md`.
 
