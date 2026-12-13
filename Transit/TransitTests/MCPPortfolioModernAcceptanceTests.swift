@@ -200,10 +200,11 @@ private extension MCPPortfolioModernAcceptanceTests {
             responder: MCPServer.makeRouter(handler: env.handler).buildResponder(), body: metadataFree,
             tool: "query_project_summaries")
         #expect(accepted.status == .ok)
-        let envelope = try #require(accepted.json as? [String: Any])
-        #expect(envelope["error"] == nil)
-        let toolResult = try #require(envelope["result"] as? [String: Any])
+        let toolResult = try result(accepted)
         #expect(toolResult["isError"] as? Bool == true)
+        let structured = try #require(toolResult["structuredContent"] as? [String: Any])
+        let payload = try #require((structured["source"] as? [String: Any])?["payload"] as? [String: Any])
+        #expect((payload["error"] as? [String: Any])?["code"] as? String == "INVALID_INPUT")
     }
 
     @MainActor final class FetchCount { var value = 0 }
