@@ -1,7 +1,7 @@
 # Bugfix Report: MCP reads time out while Transit is App Napped
 
 **Date:** 2026-12-12 (investigation), 2026-12-13 (fix). All dates and times are local (AEDT, UTC+11).
-**Status:** Fixed in code; not yet verified against an installed build
+**Status:** Fixed; verified against an installed build on 2026-12-13
 **Ticket:** T-2455
 
 ## Description of the Issue
@@ -95,10 +95,14 @@ The tests use a recording fake. They prove the listener lifecycle drives the act
 - [ ] Full test suite passes: `make test-quick` ran 2,477 tests: 2,476 passed and one failed, `MCPPortfolioModernAcceptanceTests.discoverySchemasAndStatelessValidationRejectBeforeCapture`. The same test fails on unmodified `origin/main` (b37fcfec), so it is inherited and not addressed here. iOS and UI suites were not run; the change is macOS-only and has no UI.
 - [x] Linters/validators pass (`make lint`).
 
-**Manual verification (not yet done — needs an installed build):**
-- Install a build with the fix and leave Transit in the background under load.
-- Confirm `ps -M -p <pid>` shows thread priorities out of the priority-4 band and `pmset -g assertions` lists the "Serving MCP requests" activity.
-- Confirm MCP reads return within budget and no new records appear in `MCPReadFailures.json`.
+**Manual verification (2026-12-13, installed build from 937d3a91, PID 68448, launched 23:03:12):**
+- [x] Thread priorities stay out of the priority-4 band. After four minutes with Transit not frontmost (load average 88 on 10 cores), three `ps -M -p <pid>` samples five seconds apart each showed all 15 threads at priority 20. The old build sat at priority 4 when idle in the background. An earlier sample 45 seconds after leaving the foreground showed 46, 31 and 20.
+- [x] Reads return within budget: `query_tasks` for one task took 0.30–0.32 s with Transit frontmost and 0.50 s after four minutes in the background at load average 88.
+- [x] No new records in `MCPReadFailures.json` since the new build launched (last written 2026-12-12 23:51).
+
+Limits of this check: whether Transit's window was covered during the background sample was not recorded, and the old build was not re-measured on the same day under the same load.
+
+The originally listed `pmset -g assertions` check was wrong and has been dropped. `.userInitiatedAllowingIdleSystemSleep` creates no power assertion, so it never appears there. A standalone probe confirmed this: the same option shows nothing in `pmset`, while plain `.userInitiated` shows `PreventUserIdleSystemSleep`.
 
 ## Prevention
 
