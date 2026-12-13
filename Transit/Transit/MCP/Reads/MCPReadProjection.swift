@@ -191,9 +191,10 @@ enum MCPReadProjection {
                 (project == nil || $0.storedProjectID == project?.id)
                     && MilestoneNamePolicy.normalized($0.name) == MilestoneNamePolicy.normalized(name)
             }
-            if let project, matches.count > 1 {
+            if MilestoneNamePolicy.hasSameProjectDuplicate(matches.map(\.storedProjectID)) {
+                let scope = project.map { "project '\($0.name)'" } ?? "a project"
                 throw MCPTaskQueryError(code: "AMBIGUOUS_FILTER",
-                    message: "Multiple milestones named '\(name)' exist in project '\(project.name)'")
+                    message: "Multiple milestones named '\(name)' exist in \(scope)")
             }
             return matches.isEmpty ? .noMatch : .matched(Set(matches.map(\.id)))
         }

@@ -10,6 +10,13 @@ enum MilestoneNamePolicy {
             .folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    /// True when two or more matches share a project. Matches in different
+    /// projects are valid and aggregate (T-292); same-project duplicates are
+    /// ambiguous for name-addressed lookups (T-1938).
+    static func hasSameProjectDuplicate(_ projectIDs: [UUID?]) -> Bool {
+        Set(projectIDs).count != projectIDs.count
+    }
+
     static func precedesForReconciliation(_ lhs: Milestone, _ rhs: Milestone) -> Bool {
         if lhs.creationDate != rhs.creationDate {
             return lhs.creationDate < rhs.creationDate
