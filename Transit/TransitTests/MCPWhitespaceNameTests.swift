@@ -40,6 +40,7 @@ struct MCPWhitespaceNameTests {
 
         #expect(try MCPTestHelpers.isError(response))
         #expect(try errorCode(response) == "INVALID_INPUT")
+        #expect(try MCPTestHelpers.errorText(response) == "Milestone name cannot be empty")
         #expect(try env.context.fetch(FetchDescriptor<Milestone>()).isEmpty)
     }
 
@@ -53,6 +54,7 @@ struct MCPWhitespaceNameTests {
 
         #expect(try MCPTestHelpers.isError(response))
         #expect(try errorCode(response) == "INVALID_INPUT")
+        #expect(try MCPTestHelpers.errorText(response) == "Project name must not be empty or whitespace-only")
         #expect(try env.context.fetch(FetchDescriptor<Project>()).isEmpty)
     }
 
@@ -71,6 +73,7 @@ struct MCPWhitespaceNameTests {
 
         #expect(try MCPTestHelpers.isError(response))
         #expect(try errorCode(response) == "INVALID_INPUT")
+        #expect(try MCPTestHelpers.errorText(response) == "Task name cannot be empty")
         #expect(task.name == "Original")
     }
 }
