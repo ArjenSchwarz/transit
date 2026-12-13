@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2077: `query_milestones` now rejects a non-string `project` filter even when a valid `projectId` is supplied, on both the saved-read and fallback MCP paths. The missing-project and storage-failure claims in the ticket were already fixed by T-1824.
+
 - T-2129: Report SwiftData lookup failures in the visual Add Comment intent as `INTERNAL_ERROR` storage failures instead of `TASK_NOT_FOUND`. The MCP resolvers named in the ticket no longer exist; current MCP write lookups already map unexpected errors to `INTERNAL_ERROR`.
 
 - T-2139: `QueryTasksIntent` with `milestoneDisplayId` now returns `INTERNAL_ERROR` when the milestone lookup fails with a storage error, instead of a successful empty array. Only a genuine no-match returns `[]`; duplicate handling is unchanged.
