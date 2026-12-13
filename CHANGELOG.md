@@ -72,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- T-2238: Visual `Find Tasks` now throws `PROJECT_NOT_FOUND` when the selected project was deleted, instead of returning an empty list, and reports a project lookup storage failure as `STORAGE_FAILURE`.
+- T-2238: Visual `Find Tasks` now throws `PROJECT_NOT_FOUND` when the selected project was deleted, instead of returning an empty list, and reports a project lookup storage failure as `INTERNAL_ERROR`.
 
 - T-2077: `query_milestones` now rejects a non-string `project` filter even when a valid `projectId` is supplied, on both the saved-read and fallback MCP paths. The missing-project and storage-failure claims in the ticket were already fixed by T-1824.
 
