@@ -72,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- T-2455: Keep Transit out of App Nap while the MCP listener runs. The app was napped when idle in the background, which throttled every thread and made all bounded reads return `READ_TIMEOUT` on a busy machine. The listener now holds an activity assertion from launch until it stops or fails to bind; idle system sleep is still allowed. This is the likely cause of the timeouts the two earlier T-2455 entries left unconfirmed; verification against an installed build is still pending.
+- T-2455: Keep Transit out of App Nap while the MCP listener runs. The app was napped when idle in the background, which throttled every thread and made all bounded reads return `READ_TIMEOUT` on a busy machine. The listener now holds an activity assertion from launch until it stops or fails to bind; idle system sleep is still allowed. This addresses the timeouts the two earlier T-2455 entries left unconfirmed. Verified on an installed build: after four minutes in the background under heavy load its threads stayed out of the throttled band and a read returned in 0.5 s.
 
 - T-2455: Scope selected-read comment fetches to selected logical task IDs, preserving full revisions, duplicate physical ownership and complete-portfolio orphan coverage. Avoid materializing unrelated store comments without changing read deadlines. Live long-uptime verification remains pending.
 
