@@ -509,7 +509,8 @@ extension MCPToolHandler {
             return false
         }
         if let statusArray = args["status"] as? [String] {
-            if !statusArray.contains(milestone.statusRawValue) { return false }
+            // An empty array means "no status filter", matching query_tasks (T-2178).
+            if !statusArray.isEmpty, !statusArray.contains(milestone.statusRawValue) { return false }
         } else if let statusSingle = args["status"] as? String {
             if milestone.statusRawValue != statusSingle { return false }
         }

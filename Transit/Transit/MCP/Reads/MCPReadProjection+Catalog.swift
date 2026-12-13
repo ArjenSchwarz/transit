@@ -95,7 +95,8 @@ extension MCPReadProjection {
     static func matchesMilestone(_ milestone: ReadMilestoneIdentity, arguments: [String: Any],
                                  projectID: UUID?) -> Bool {
         if let projectID, milestone.storedProjectID != projectID { return false }
-        if let values = arguments["status"] as? [String], !values.contains(milestone.rawStatus) { return false }
+        if let values = arguments["status"] as? [String], !values.isEmpty,
+           !values.contains(milestone.rawStatus) { return false }
         if let value = arguments["status"] as? String, value != milestone.rawStatus { return false }
         if let search = arguments["search"] as? String,
            !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
