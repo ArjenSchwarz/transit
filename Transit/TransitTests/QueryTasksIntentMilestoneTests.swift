@@ -211,4 +211,40 @@ struct QueryTasksIntentMilestoneTests {
         let parsed = try parseJSONArray(result)
         #expect(parsed.isEmpty)
     }
+
+    private struct FetchFailure: Swift.Error {}
+
+    private struct FailingFetcher: ModelFetching {
+        func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+            throw FetchFailure()
+        }
+    }
+
+    /// [T-2139] A storage failure while resolving milestoneDisplayId must surface as
+    /// INTERNAL_ERROR, not a successful empty array.
+    @Test func filterByMilestoneDisplayIdReportsStorageFailure() throws {
+        let testContainer = try makeTestContainer()
+        let context = testContainer.context
+        let project = makeProject(in: context)
+        let milestone = makeMilestone(in: context, name: "v1.0", project: project, displayId: 1)
+        makeTask(in: context, name: "In milestone", project: project, milestone: milestone, displayId: 10)
+
+        let allocator = DisplayIDAllocator(store: InMemoryCounterStore())
+        let taskService = TaskService(modelContext: context, displayIDAllocator: allocator)
+        let projectService = ProjectService(modelContext: context)
+        let milestoneService = MilestoneService(
+            modelContext: context, displayIDAllocator: allocator, fetcher: FailingFetcher()
+        )
+
+        let result = QueryTasksIntent.execute(
+            input: "{\"milestoneDisplayId\":1}",
+            projectService: projectService,
+            taskService: taskService,
+            milestoneService: milestoneService
+        )
+
+        let data = try #require(result.data(using: .utf8))
+        let parsed = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(parsed["error"] as? String == "INTERNAL_ERROR")
+    }
 }

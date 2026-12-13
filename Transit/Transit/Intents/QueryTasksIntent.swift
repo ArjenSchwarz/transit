@@ -329,8 +329,10 @@ struct QueryTasksIntent: AppIntent {
             return .error(.internalError(
                 hint: "Duplicate milestone identifier detected for displayId \(milestoneDisplayId)"
             ))
-        } catch {
+        } catch MilestoneService.Error.milestoneNotFound {
             return .notFound
+        } catch {
+            return .error(.internalError(hint: "Failed to look up milestone: \(error)"))
         }
     }
 
