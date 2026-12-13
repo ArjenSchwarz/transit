@@ -50,3 +50,10 @@
 ## Related
 
 - Transit ticket: T-2139 (distinct from T-1146, T-1608, T-1862)
+
+## Verification
+
+- [x] Regression test failed before the fix (`** TEST FAILED **`)
+- [x] Regression test passes after the fix (`make test-quick TEST_TARGETS=TransitTests/QueryTasksIntentMilestoneTests`)
+- [x] Full `make test-quick` passes
+- [x] `make lint`: 0 violations
