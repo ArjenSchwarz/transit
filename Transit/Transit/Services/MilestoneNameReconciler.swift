@@ -12,9 +12,12 @@ enum MilestoneNamePolicy {
 
     /// True when two or more matches share a project. Matches in different
     /// projects are valid and aggregate (T-292); same-project duplicates are
-    /// ambiguous for name-addressed lookups (T-1938).
+    /// ambiguous for name-addressed lookups (T-1938). Milestones without a project
+    /// (possible mid-sync) share no project, so they never count as duplicates;
+    /// the reconciler skips them the same way.
     static func hasSameProjectDuplicate(_ projectIDs: [UUID?]) -> Bool {
-        Set(projectIDs).count != projectIDs.count
+        let assigned = projectIDs.compactMap { $0 }
+        return Set(assigned).count != assigned.count
     }
 
     static func precedesForReconciliation(_ lhs: Milestone, _ rhs: Milestone) -> Bool {

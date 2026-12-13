@@ -36,6 +36,8 @@ Both paths matched milestone names without grouping matches by project. The MCP 
 - `MCP/Reads/MCPReadProjection.swift` - reject a same-project duplicate with or without a project filter.
 - `Intents/QueryTasksIntent.swift` - resolve matching milestone IDs up front (normalized name, optional `projectId`), return `AMBIGUOUS_MILESTONE` on a same-project duplicate, then filter tasks by ID.
 
+The intent now matches names with `MilestoneNamePolicy.normalized` (trimmed, locale-stable case folding) instead of `localizedCaseInsensitiveCompare`, the same rule MCP and `MilestoneService.findByName` use. Milestones without a project never count as same-project duplicates, matching the reconciler.
+
 Cross-project aggregation (T-292) is kept. The display-ID filter (T-2139), project filter validation (T-2077) and status filter are untouched.
 
 ## Regression Test

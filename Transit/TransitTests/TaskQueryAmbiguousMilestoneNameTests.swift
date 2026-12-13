@@ -82,6 +82,37 @@ struct TaskQueryAmbiguousMilestoneNameTests {
         #expect(try intentCount(scoped) == 1)
     }
 
+    @Test func projectlessMilestonesAreNotSameProjectDuplicates() {
+        let project = UUID()
+        #expect(MilestoneNamePolicy.hasSameProjectDuplicate([project, project]))
+        #expect(MilestoneNamePolicy.hasSameProjectDuplicate([nil, nil]) == false)
+        #expect(MilestoneNamePolicy.hasSameProjectDuplicate([project, nil, UUID()]) == false)
+    }
+
+    @Test func intentAggregatesProjectlessSameNameMilestones() throws {
+        let container = try TestModelContainer()
+        let fixture = try makeFixture(container.context, duplicateInAlpha: true, betaHasMilestone: false)
+        for milestone in try fixture.context.fetch(FetchDescriptor<Milestone>()) {
+            milestone.project = nil
+        }
+        try fixture.context.save()
+        #expect(try intentCount(runIntent(fixture, input: #"{"milestone":"beta"}"#)) == 2)
+    }
+
+    @Test func intentReportsInvalidProjectIdBeforeAmbiguity() throws {
+        let container = try TestModelContainer()
+        let fixture = try makeFixture(container.context, duplicateInAlpha: true, betaHasMilestone: false)
+        let response = runIntent(fixture, input: #"{"milestone":"beta","projectId":"not-a-uuid"}"#)
+        #expect(try intentError(response) == "INVALID_INPUT")
+    }
+
+    @Test func intentMilestoneDisplayIdSkipsNameAmbiguityCheck() throws {
+        let container = try TestModelContainer()
+        let fixture = try makeFixture(container.context, duplicateInAlpha: true, betaHasMilestone: false)
+        let response = runIntent(fixture, input: #"{"milestoneDisplayId":1,"milestone":"beta"}"#)
+        #expect(try intentCount(response) == 1)
+    }
+
     // MARK: MCP
 
     #if os(macOS)
