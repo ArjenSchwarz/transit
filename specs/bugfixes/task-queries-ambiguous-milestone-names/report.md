@@ -38,6 +38,8 @@ Both paths matched milestone names without grouping matches by project. The MCP 
 
 The intent now matches names with `MilestoneNamePolicy.normalized` (trimmed, locale-stable case folding) instead of `localizedCaseInsensitiveCompare`, the same rule MCP and `MilestoneService.findByName` use. Milestones without a project never count as same-project duplicates, matching the reconciler.
 
+Two side effects of resolving milestone IDs up front in the intent: with a `projectId` filter, only milestones that belong to that project are candidates, so a task whose same-named milestone belongs to another project or to none is no longer returned (scoped MCP already behaved this way); and names that differ only by characters the normalization does not fold, such as a zero-width space, no longer match each other.
+
 Cross-project aggregation (T-292) is kept. The display-ID filter (T-2139), project filter validation (T-2077) and status filter are untouched.
 
 ## Regression Test
