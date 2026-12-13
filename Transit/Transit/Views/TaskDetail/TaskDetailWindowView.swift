@@ -9,20 +9,35 @@ struct TaskDetailWindowView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
+    @State private var retryCount = 0
 
-    private var task: TransitTask? {
-        try? TaskLinkNavigationResolver.resolve(taskID, in: modelContext)
+    /// Not cached: the lookup runs on every body pass, so a transient failure
+    /// can also clear on any other re-render, not only on Retry.
+    private var resolution: TaskDetailResolution {
+        _ = retryCount // Read so that bumping it in Retry invalidates the body.
+        return TaskDetailResolution.resolve(taskID) {
+            try TaskLinkNavigationResolver.resolve($0, in: modelContext)
+        }
     }
 
     var body: some View {
-        if let task {
+        switch resolution {
+        case .found(let task):
             if isEditing {
                 TaskEditView(task: task, dismissAll: { isEditing = false })
             } else {
                 TaskDetailView(task: task, dismissAll: { dismiss() }, onEdit: { isEditing = true })
             }
-        } else {
+        case .notFound:
             ContentUnavailableView("Task Not Found", systemImage: "questionmark.circle")
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn't Load Task", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text("The task could not be read from storage. Try again.")
+            } actions: {
+                Button("Retry") { retryCount += 1 }
+            }
         }
     }
 }
