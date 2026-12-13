@@ -123,17 +123,14 @@ enum MCPReadProjection {
         } catch { throw MCPReadCaptureError.serializationFailure }
     }
 
-    static func project(_ args: [String: Any], view: CapturedReadView,
-                        validateIgnoredName: Bool = true) throws -> ReadProject? {
+    static func project(_ args: [String: Any], view: CapturedReadView) throws -> ReadProject? {
         let identities = view.projects.map { ReadProjectIdentity(id: $0.id, name: $0.name) }
-        guard let identity = try projectIdentity(args, projects: identities,
-                                                validateIgnoredName: validateIgnoredName) else { return nil }
+        guard let identity = try projectIdentity(args, projects: identities) else { return nil }
         return view.projects.first { $0.id == identity.id && $0.name == identity.name }
     }
 
-    static func projectIdentity(_ args: [String: Any], projects: [ReadProjectIdentity],
-                                validateIgnoredName: Bool = true) throws -> ReadProjectIdentity? {
-        let (id, name) = try projectSelector(args, validateIgnoredName: validateIgnoredName)
+    static func projectIdentity(_ args: [String: Any], projects: [ReadProjectIdentity]) throws -> ReadProjectIdentity? {
+        let (id, name) = try projectSelector(args)
         guard id != nil || name?.isEmpty == false else { return nil }
         let matches = projects.filter {
             if let id { return $0.id == id }

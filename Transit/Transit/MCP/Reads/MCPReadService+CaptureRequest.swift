@@ -11,8 +11,7 @@ extension MCPReadService {
                 validateProjects: { projects in
                     let args = fields.mapValues(\.value)
                     guard tool != "get_projects" else { return }
-                    state.project = try MCPReadProjection.projectIdentity(args, projects: projects,
-                                                             validateIgnoredName: tool == "query_tasks")
+                    state.project = try MCPReadProjection.projectIdentity(args, projects: projects)
                     if tool == "query_tasks" {
                         try MCPReadProjection.validateTaskScalars(args)
                     } else {

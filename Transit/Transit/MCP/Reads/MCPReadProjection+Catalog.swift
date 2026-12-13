@@ -36,7 +36,7 @@ extension MCPReadProjection {
     static func milestones(_ view: CapturedReadView, arguments: [String: Any],
                            checkpoint: () throws -> Void = {}) throws -> [[String: Any]] {
         try checkpoint()
-        let project = try project(arguments, view: view, validateIgnoredName: false)
+        let project = try project(arguments, view: view)
         try enumeration(arguments, key: "status", type: MilestoneStatus.self)
         try string(arguments, key: "search")
         try integer(arguments, key: "displayId")

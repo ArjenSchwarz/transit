@@ -552,32 +552,31 @@ extension MCPToolHandler {
     private func resolveProjectFilter(_ args: [String: Any]) -> ProjectFilterResult {
         // Reject malformed or non-string projectId when the key is present
         // [T-665, T-788].
+        let projectId: UUID?
         switch parseProjectIdArgument(args) {
         case .failure(.message(let message)): return .error(message, .invalidInput)
-        case .success(let pid?):
-            switch projectService.findProject(id: pid) {
-            case .success(let project):
-                return .resolved(project.id)
-            case .failure(let error):
-                let mapped = IntentHelpers.mapProjectLookupError(error)
-                return .error(mapped.hint, MCPResultClassification.category(for: mapped.code) ?? .internalFailure)
-            }
-        case .success(nil):
-            // Reject non-string `project` filter [T-1116].
-            if args["project"] != nil, !(args["project"] is String) {
-                return .error("project must be a string", .invalidInput)
-            }
-            if let name = args["project"] as? String,
-                !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                switch projectService.findProject(id: nil, name: name) {
-                case .success(let found):
-                    return .resolved(found.id)
-                case .failure(let err):
-                    let mapped = IntentHelpers.mapProjectLookupError(err)
-                    return .error(mapped.hint, MCPResultClassification.category(for: mapped.code) ?? .internalFailure)
-                }
-            }
+        case .success(let parsed): projectId = parsed
+        }
+        // Reject a present non-string `project` before identifier precedence so a valid
+        // projectId cannot hide a malformed project value [T-1116, T-2077].
+        if args["project"] != nil, !(args["project"] is String) {
+            return .error("project must be a string", .invalidInput)
+        }
+        let lookup: Result<Project, ProjectLookupError>
+        if let projectId {
+            lookup = projectService.findProject(id: projectId)
+        } else if let name = args["project"] as? String,
+            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lookup = projectService.findProject(id: nil, name: name)
+        } else {
             return .none
+        }
+        switch lookup {
+        case .success(let project):
+            return .resolved(project.id)
+        case .failure(let error):
+            let mapped = IntentHelpers.mapProjectLookupError(error)
+            return .error(mapped.hint, MCPResultClassification.category(for: mapped.code) ?? .internalFailure)
         }
     }
 }
