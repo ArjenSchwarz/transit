@@ -243,6 +243,7 @@ Group-level `FailureCode` (raw strings match the `failure.code` field in JSON):
 |---|---|---|
 | `allocation-failed` | `allocateNextID()` throws | Loser loop for the group stops; next group still attempted |
 | `save-failed` | `modelContext.save()` for the ID change fails | `safeRollback()` invoked; loser loop stops for the group |
+| `fetch-failed` | Reading the loser (live fetch or committed-ID probe, before or after allocation) throws | No write; loser loop stops for the group (T-1769). A failure after allocation leaves the allocated counter value unused, as a post-allocation `stale-id` does (T-2019) |
 | `stale-id` | Post-refresh, loser's stored `permanentDisplayId` no longer matches the scanned value | No write; group recorded as stale |
 
 Run-level warnings (surfaced in `counterAdvance.<type>.warning` or as the `commentWarning` field on a reassignment entry):

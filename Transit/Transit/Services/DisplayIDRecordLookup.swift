@@ -11,21 +11,39 @@ import SwiftData
 struct DisplayIDRecordLookup {
 
     private let modelContext: ModelContext
+    private let liveFetcher: any ModelFetching
+    private let probeFetcher: (any ModelFetching)?
 
-    init(modelContext: ModelContext) {
+    /// `liveFetcher` reads registered objects; `probeFetcher` replaces the transient
+    /// committed-state context. Both default to the real store and exist so tests can
+    /// inject read failures.
+    init(
+        modelContext: ModelContext,
+        liveFetcher: (any ModelFetching)? = nil,
+        probeFetcher: (any ModelFetching)? = nil
+    ) {
         self.modelContext = modelContext
+        self.liveFetcher = liveFetcher ?? modelContext
+        self.probeFetcher = probeFetcher
+    }
+
+    /// Deliberately a new transient context per read: a cached context would serve
+    /// its own snapshot instead of the committed store value. Do not cache.
+    private var probe: any ModelFetching {
+        probeFetcher ?? ModelContext(modelContext.container)
     }
 
     // MARK: - Record resolution
 
-    func task(id: UUID) -> TransitTask? {
+    /// Fetch failures are thrown; a missing record returns nil (T-1769).
+    func task(id: UUID) throws -> TransitTask? {
         let descriptor = FetchDescriptor<TransitTask>(predicate: #Predicate { $0.id == id })
-        return try? modelContext.fetch(descriptor).first
+        return try liveFetcher.fetch(descriptor).first
     }
 
-    func milestone(id: UUID) -> Milestone? {
+    func milestone(id: UUID) throws -> Milestone? {
         let descriptor = FetchDescriptor<Milestone>(predicate: #Predicate { $0.id == id })
-        return try? modelContext.fetch(descriptor).first
+        return try liveFetcher.fetch(descriptor).first
     }
 
     // MARK: - Promotion precondition probes
@@ -53,16 +71,15 @@ struct DisplayIDRecordLookup {
     /// Reads the task's committed `permanentDisplayId`. SwiftData has no
     /// per-object refresh, so a transient context is used to read the committed
     /// store value directly, bypassing the registered-object snapshot (T-1061).
-    func storedTaskDisplayId(id: UUID) -> Int? {
+    /// Fetch failures are thrown; a missing record returns nil (T-1769).
+    func storedTaskDisplayId(id: UUID) throws -> Int? {
         let descriptor = FetchDescriptor<TransitTask>(predicate: #Predicate { $0.id == id })
-        let probe = ModelContext(modelContext.container)
-        return (try? probe.fetch(descriptor).first)?.permanentDisplayId
+        return try probe.fetch(descriptor).first?.permanentDisplayId
     }
 
     /// Milestone companion to `storedTaskDisplayId` (T-1061).
-    func storedMilestoneDisplayId(id: UUID) -> Int? {
+    func storedMilestoneDisplayId(id: UUID) throws -> Int? {
         let descriptor = FetchDescriptor<Milestone>(predicate: #Predicate { $0.id == id })
-        let probe = ModelContext(modelContext.container)
-        return (try? probe.fetch(descriptor).first)?.permanentDisplayId
+        return try probe.fetch(descriptor).first?.permanentDisplayId
     }
 }

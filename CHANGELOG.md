@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-1769: Duplicate display ID cleanup no longer reports a storage read failure as `stale-id` ("Task not found" / "Display ID changed since scan"). A failed read of a loser task or milestone now ends that group with the new `fetch-failed` failure code and no reassignment is written.
+
 - T-2083: Add regression tests pinning that whitespace-only names are rejected with `INVALID_INPUT` by the MCP `create_task`, `create_milestone` and `create_project` tools, and by `update_task` renames (the defect itself was already fixed by the write-path rewrite).
 
 - T-2202: The macOS task detail window now shows a "Couldn't Load Task" state with a Retry button when the task lookup fails with a storage error, instead of "Task Not Found". "Task Not Found" is shown only when the lookup succeeds and finds nothing.

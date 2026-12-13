@@ -47,7 +47,7 @@ Transit tasks and milestones have been observed sharing the same `permanentDispl
 4. <a name="2.4"></a>Before allocating any replacement IDs for losers, the system SHALL advance the CloudKit counter for the record type to `max(highestObservedId, currentCounterValue) + 1` using a compare-and-swap write; a blind overwrite that could move the counter backwards SHALL NOT be used. Advancing before allocation prevents a concurrent provisional-ID promotion from minting an ID that collides with an existing duplicate group.
 5. <a name="2.5"></a>Counter advancement SHALL be attempted on every run regardless of per-group outcomes, including runs where the scan found zero duplicates and runs where every group subsequently fails.
 6. <a name="2.6"></a>Reassignment SHALL be best-effort per group: a failure on one group SHALL NOT abort the run; remaining groups SHALL continue to be processed.
-7. <a name="2.7"></a>The run result SHALL report, per group, either the new ID assigned per loser or a failure whose cause is one of a discrete set of codes (`allocation-failed`, `save-failed`, `stale-id`, `comment-failed`) accompanied by a human-readable message.
+7. <a name="2.7"></a>The run result SHALL report, per group, either the new ID assigned per loser or a failure whose cause is one of a discrete set of codes (`allocation-failed`, `save-failed`, `stale-id`, `comment-failed`, `fetch-failed`) accompanied by a human-readable message.
 
 ### 3. Audit Trail on Reassigned Tasks
 
@@ -117,4 +117,5 @@ Transit tasks and milestones have been observed sharing the same `permanentDispl
 1. <a name="8.1"></a>When ID allocation fails for a specific loser (offline, retries exhausted), the run result SHALL record the group with cause `allocation-failed` and SHALL continue with the next group.
 2. <a name="8.2"></a>When the final counter-advance step fails, the run result SHALL include a `counter-advance-failed` warning at the run level without marking individual groups as failed.
 3. <a name="8.3"></a>When the ID save fails for a reassignment, the record's `permanentDisplayId` SHALL remain at its pre-run value on next read, and the group SHALL be recorded with cause `save-failed`.
+3a. <a name="8.3a"></a>When reading a loser from the store fails, the group SHALL be recorded with cause `fetch-failed` (never `stale-id`), no write SHALL be made for that loser, and the run SHALL continue with the next group.
 4. <a name="8.4"></a>A reassignment run SHALL be idempotent over data that contains no duplicates: the per-group result list SHALL be empty and the only possible side effect SHALL be the counter advance specified in [2.4](#2.4).
