@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2239: Shortcuts task results now show canonical status labels ("In Progress", "Ready for Review") instead of hyphenated "In-Progress" / "Ready-For-Review". Unrecognised synced statuses fall back to a humanised label; raw status values returned as data are unchanged.
+
 - T-2178: MCP `query_milestones` now treats an empty `status` array as no status filter, matching `query_tasks`, instead of returning no milestones. This applies to full queries and `displayId` lookups, with project and search filters, on both the captured read path and the legacy handler.
 
 - T-2154: Completed milestone entries in the in-app report and the Markdown report now show the Done status, matching Abandoned milestones (`M-1 Name (Done) 3 tasks` in the app, `- M-1: Name (Done, 3 tasks)` in Markdown).

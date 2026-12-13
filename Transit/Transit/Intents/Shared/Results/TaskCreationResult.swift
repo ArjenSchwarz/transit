@@ -22,7 +22,7 @@ struct TaskCreationResult: AppEntity {
 
     var displayRepresentation: DisplayRepresentation {
         let identifier = displayId.map { "T-\($0)" }
-        let subtitleParts = [projectName, identifier, status.capitalized]
+        let subtitleParts = [projectName, identifier, TaskStatus.displayName(forRawValue: status)]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
         return DisplayRepresentation(

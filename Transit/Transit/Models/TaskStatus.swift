@@ -30,7 +30,7 @@ enum TaskStatus: String, Codable, CaseIterable {
         self == .done || self == .abandoned
     }
 
-    var displayName: String {
+    nonisolated var displayName: String {
         switch self {
         case .idea: "Idea"
         case .planning: "Planning"
@@ -41,6 +41,15 @@ enum TaskStatus: String, Codable, CaseIterable {
         case .done: "Done"
         case .abandoned: "Abandoned"
         }
+    }
+
+    /// User-facing label for a stored raw status string. Falls back to a humanised
+    /// form for unrecognised values (e.g. from newer synced clients).
+    nonisolated static func displayName(forRawValue rawValue: String) -> String {
+        if let status = TaskStatus(rawValue: rawValue) {
+            return status.displayName
+        }
+        return rawValue.replacingOccurrences(of: "-", with: " ").capitalized
     }
 
     /// Short labels for the narrow segmented-control fallback [req 13.2]
