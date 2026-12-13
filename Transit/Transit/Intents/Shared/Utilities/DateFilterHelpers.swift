@@ -14,19 +14,21 @@ enum DateFilterHelpers {
         case absolute(from: Date?, toDate: Date?)
     }
 
-    // Preserve the user's calendar identifier while fixing the locale and timezone used
-    // for machine-readable date-only values. This matches the documented Calendar.current
-    // semantics and keeps absolute comparisons aligned with the parser across DST changes.
-    private static var localDayCalendar: Calendar {
-        var calendar = Calendar.current
+    // Documented YYYY-MM-DD machine input is always Gregorian, whatever calendar the device
+    // uses (a Buddhist or Japanese Calendar.current would otherwise shift or reject the date).
+    // Only the time zone is taken from the user's calendar so day boundaries stay local.
+    // What is NOT fixed here: relative ranges ("this-week", ...) still use the caller's
+    // calendar for start of week, month and year, as the specs require.
+    private static func localDayCalendar(userCalendar: Calendar = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US_POSIX")
-        calendar.timeZone = TimeZone.current
+        calendar.timeZone = userCalendar.timeZone
         return calendar
     }
 
-    private static var localDayFormatter: DateFormatter {
+    private static func localDayFormatter(userCalendar: Calendar) -> DateFormatter {
         let formatter = DateFormatter()
-        let calendar = localDayCalendar
+        let calendar = localDayCalendar(userCalendar: userCalendar)
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -63,8 +65,8 @@ enum DateFilterHelpers {
             return relativeTokens[relative]
         }
 
-        let fromDate = from.flatMap(dateFromString)
-        let toDate = toDateString.flatMap(dateFromString)
+        let fromDate = from.flatMap { dateFromString($0) }
+        let toDate = toDateString.flatMap { dateFromString($0) }
 
         if from != nil && fromDate == nil { return nil }
         if toDateString != nil && toDate == nil { return nil }
@@ -113,7 +115,9 @@ enum DateFilterHelpers {
             return dateInPreviousPeriod(date, component: .year, now: now, calendar: calendar)
 
         case .absolute(let from, let toDate):
-            return dateInAbsoluteRange(date, from: from, toDate: toDate, calendar: localDayCalendar)
+            return dateInAbsoluteRange(
+                date, from: from, toDate: toDate, calendar: localDayCalendar()
+            )
         }
     }
 
@@ -154,10 +158,13 @@ enum DateFilterHelpers {
         return true
     }
 
-    private static func dateFromString(_ value: String) -> Date? {
+    /// Parses a documented `YYYY-MM-DD` machine string to the start of that day.
+    /// `userCalendar` supplies the time zone; it is injectable so tests do not depend on the host.
+    static func dateFromString(_ value: String, userCalendar: Calendar = .current) -> Date? {
+        let formatter = localDayFormatter(userCalendar: userCalendar)
         guard hasExactDateShape(value),
-              let date = localDayFormatter.date(from: value),
-              localDayFormatter.string(from: date) == value else {
+              let date = formatter.date(from: value),
+              formatter.string(from: date) == value else {
             return nil
         }
         return date

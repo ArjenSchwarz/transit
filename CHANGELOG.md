@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2082: Absolute `YYYY-MM-DD` date filters in Query Tasks and Find Tasks are now parsed with a fixed Gregorian calendar in the local time zone, so a Buddhist, Japanese or other non-Gregorian device calendar no longer shifts or rejects the date. Relative ranges such as "this-week" still follow the user's calendar.
+
 - T-2238: Visual `Find Tasks` now throws `PROJECT_NOT_FOUND` when the selected project was deleted, instead of returning an empty list, and reports a project lookup storage failure as `INTERNAL_ERROR`.
 
 - T-2077: `query_milestones` now rejects a non-string `project` filter even when a valid `projectId` is supplied, on both the saved-read and fallback MCP paths. The missing-project and storage-failure claims in the ticket were already fixed by T-1824.
