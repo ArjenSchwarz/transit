@@ -64,17 +64,23 @@ struct AddCommentIntentTests {
 
     // MARK: - Task Not Found
 
-    @Test func performTaskNotFoundThrowsError() async throws {
+    /// A missing display ID, a missing UUID and an unparseable identifier are all
+    /// genuine not-found cases and must keep `TASK_NOT_FOUND` [T-2129].
+    @Test(arguments: ["999", "00000000-0000-0000-0000-000000000001", "abc"])
+    func performTaskNotFoundThrowsError(identifier: String) async throws {
         let svc = try makeServices()
 
-        #expect(throws: VisualIntentError.self) {
+        #expect {
             try AddCommentIntent.execute(
-                taskIdentifier: "999",
+                taskIdentifier: identifier,
                 commentText: "Test comment",
                 authorName: "TestBot",
                 isAgent: true,
                 services: intentServices(svc)
             )
+        } throws: { error in
+            guard let error = error as? VisualIntentError, case .taskNotFound = error else { return false }
+            return error.code == "TASK_NOT_FOUND"
         }
     }
 
