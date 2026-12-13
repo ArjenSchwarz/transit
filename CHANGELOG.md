@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2083: Add regression tests pinning that whitespace-only names are rejected with `INVALID_INPUT` by the MCP `create_task`, `create_milestone` and `create_project` tools, and by `update_task` renames (the defect itself was already fixed by the write-path rewrite).
+
 - T-2202: The macOS task detail window now shows a "Couldn't Load Task" state with a Retry button when the task lookup fails with a storage error, instead of "Task Not Found". "Task Not Found" is shown only when the lookup succeeds and finds nothing.
 
 - T-2069: Task queries by milestone name now reject a project holding more than one same-named milestone (`AMBIGUOUS_MILESTONE` in the App Intent, `AMBIGUOUS_FILTER` for unscoped and scoped MCP `query_tasks`) instead of returning a union; same-named milestones in different projects still aggregate. Scoped MCP queries were already fixed.
