@@ -26,6 +26,11 @@ struct MilestoneProjectFilterShapeTests {
         return args
     }
 
+    private static func isProjectShapeError(_ error: any Error) -> Bool {
+        guard let error = error as? MCPTaskQueryError else { return false }
+        return error.code == "INVALID_INPUT" && error.message == "project must be a string"
+    }
+
     @Test func legacyMCPHandlerRejectsNonStringProjectWithProjectId() async throws {
         let env = try MCPTestHelpers.makeEnv()
         let project = MCPTestHelpers.makeProject(in: env.context)
@@ -69,18 +74,19 @@ struct MilestoneProjectFilterShapeTests {
 
         for displayId in [Int?.none, 7] {
             let args = arguments(projectId: project.id, displayId: displayId)
-            // Production validation hook (runs before any milestone fetch).
+            // Production validation hook (runs before any milestone fetch). The selection
+            // mirrors MCPReadService, which captures tasks for a displayId milestone query.
             let request = service.captureRequest(tool: "query_milestones", arguments: args,
                 selection: displayId == nil ? .milestones : .tasks(detail: .summary),
                 includeComments: false, query: nil)
-            #expect(throws: MCPTaskQueryError.self) { try source.capture(request) }
+            #expect { try source.capture(request) } throws: { Self.isProjectShapeError($0) }
             // Projection entry point.
             let view = try source.capture(service.captureRequest(
                 tool: "query_milestones", arguments: ["projectId": project.id.uuidString],
                 selection: .milestones, includeComments: false, query: nil))
-            #expect(throws: MCPTaskQueryError.self) {
+            #expect {
                 try MCPReadProjection.milestones(view, arguments: args)
-            }
+            } throws: { Self.isProjectShapeError($0) }
         }
     }
 }
