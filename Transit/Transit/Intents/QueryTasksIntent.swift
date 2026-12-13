@@ -67,6 +67,13 @@ struct QueryTasksIntent: AppIntent {
         case error(IntentError)
     }
 
+    /// Combined outcome of the `milestoneDisplayId` and `milestone` name filters.
+    private enum MilestoneFilterResolution {
+        case resolved(id: UUID?, ids: Set<UUID>?)
+        case notFound
+        case error(IntentError)
+    }
+
     @MainActor
     static func execute(
         input: String,
@@ -107,11 +114,11 @@ struct QueryTasksIntent: AppIntent {
         // CloudKit sync conflicts) surface as INTERNAL_ERROR instead of silently mixing
         // tasks from multiple milestones. [T-1146]
         let resolvedMilestoneId: UUID?
-        switch resolveMilestoneDisplayIdFilter(filters, milestoneService: milestoneService) {
-        case .unfiltered:
-            resolvedMilestoneId = nil
-        case .resolved(let id):
+        let resolvedMilestoneIds: Set<UUID>?
+        switch resolveMilestoneFilters(filters, milestoneService: milestoneService) {
+        case .resolved(let id, let ids):
             resolvedMilestoneId = id
+            resolvedMilestoneIds = ids
         case .notFound:
             return IntentHelpers.encodeJSONArray([])
         case .error(let intentError):
@@ -124,7 +131,10 @@ struct QueryTasksIntent: AppIntent {
         if let displayId = filters.displayId {
             do {
                 let task = try taskService.findByDisplayID(displayId)
-                let filtered = applyFilters(filters, to: [task], resolvedMilestoneId: resolvedMilestoneId)
+                let filtered = applyFilters(
+                    filters, to: [task], resolvedMilestoneId: resolvedMilestoneId,
+                    resolvedMilestoneIds: resolvedMilestoneIds
+                )
                 let formatter = ISO8601DateFormatter()
                 return IntentHelpers.encodeJSONArray(filtered.map {
                     IntentHelpers.taskToDict($0, formatter: formatter, detailed: true)
@@ -149,7 +159,10 @@ struct QueryTasksIntent: AppIntent {
         } catch {
             return IntentError.internalError(hint: "Failed to fetch tasks: \(error)").json
         }
-        let filtered = applyFilters(filters, to: allTasks, resolvedMilestoneId: resolvedMilestoneId)
+        let filtered = applyFilters(
+            filters, to: allTasks, resolvedMilestoneId: resolvedMilestoneId,
+            resolvedMilestoneIds: resolvedMilestoneIds
+        )
         let formatter = ISO8601DateFormatter()
         return IntentHelpers.encodeJSONArray(filtered.map {
             IntentHelpers.taskToDict($0, formatter: formatter)
@@ -249,7 +262,8 @@ struct QueryTasksIntent: AppIntent {
     @MainActor private static func applyFilters(
         _ filters: QueryFilters,
         to tasks: [TransitTask],
-        resolvedMilestoneId: UUID?
+        resolvedMilestoneId: UUID?,
+        resolvedMilestoneIds: Set<UUID>?
     ) -> [TransitTask] {
         let completionRange = filters.completionDate.flatMap(dateRange)
         let lastStatusChangeRange = filters.lastStatusChangeDate.flatMap(dateRange)
@@ -283,7 +297,10 @@ struct QueryTasksIntent: AppIntent {
             }
             if !matchesDateFilter(task.completionDate, range: completionRange) { continue }
             if !matchesDateFilter(task.lastStatusChangeDate, range: lastStatusChangeRange) { continue }
-            if !matchesMilestoneFilter(task, filters: filters, resolvedMilestoneId: resolvedMilestoneId) {
+            if !matchesMilestoneFilter(
+                task, filters: filters, resolvedMilestoneId: resolvedMilestoneId,
+                resolvedMilestoneIds: resolvedMilestoneIds
+            ) {
                 continue
             }
             result.append(task)
@@ -298,7 +315,8 @@ struct QueryTasksIntent: AppIntent {
     }
 
     @MainActor private static func matchesMilestoneFilter(
-        _ task: TransitTask, filters: QueryFilters, resolvedMilestoneId: UUID?
+        _ task: TransitTask, filters: QueryFilters, resolvedMilestoneId: UUID?,
+        resolvedMilestoneIds: Set<UUID>?
     ) -> Bool {
         // When a milestoneDisplayId was supplied, match on the resolved UUID so duplicate
         // display IDs (CloudKit sync conflicts) do not leak through. The execute() entry
@@ -307,11 +325,28 @@ struct QueryTasksIntent: AppIntent {
             guard let resolvedMilestoneId else { return false }
             return task.milestone?.id == resolvedMilestoneId
         }
-        if let milestoneName = filters.milestone {
+        if let resolvedMilestoneIds {
             guard let taskMilestone = task.milestone else { return false }
-            return taskMilestone.name.localizedCaseInsensitiveCompare(milestoneName) == .orderedSame
+            return resolvedMilestoneIds.contains(taskMilestone.id)
         }
         return true
+    }
+
+    @MainActor private static func resolveMilestoneFilters(
+        _ filters: QueryFilters,
+        milestoneService: MilestoneService
+    ) -> MilestoneFilterResolution {
+        switch resolveMilestoneDisplayIdFilter(filters, milestoneService: milestoneService) {
+        case .unfiltered: break
+        case .resolved(let id): return .resolved(id: id, ids: nil)
+        case .notFound: return .notFound
+        case .error(let intentError): return .error(intentError)
+        }
+        switch resolveMilestoneNameFilter(filters, milestoneService: milestoneService) {
+        case .unfiltered: return .resolved(id: nil, ids: nil)
+        case .resolved(let ids): return .resolved(id: nil, ids: ids)
+        case .error(let intentError): return .error(intentError)
+        }
     }
 
     /// Resolves the optional `milestoneDisplayId` filter through `MilestoneService`
