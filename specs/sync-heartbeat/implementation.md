@@ -39,9 +39,9 @@ The mechanism exploits `NSPersistentCloudKitContainer`'s behavior: any local sav
 
 **Singleton pattern**: `SyncHeartbeat` uses a fixed `id` string (`"sync-heartbeat"`) instead of `@Attribute(.unique)` (which CloudKit doesn't support). The `beat()` method fetches by predicate; if no record exists, it creates one.
 
-**Timer**: A `Task` loop with `Task.sleep(for: .seconds(60))` runs on the main actor (inherited from `SyncManager`'s `@MainActor` isolation). Started when the MCP server starts, cancelled via stored `Task` reference.
+**Timer**: A `Task` loop with `Task.sleep(for: .seconds(60))` runs on the main actor (inherited from `SyncManager`'s `@MainActor` isolation). Started once the MCP listener has bound and stopped when the listener fails, exits or is stopped (`SyncManager.followMCPServer`, T-2006); cancelled via the stored `Task` reference.
 
-**Guards**: The heartbeat only starts if (a) MCP server is enabled, (b) not running in unit test host, and (c) CloudKit sync is enabled.
+**Guards**: The heartbeat only starts if (a) the MCP listener is bound, which requires MCP to be enabled and the app not to be the unit test host, (b) CloudKit sync is active for this launch (`isCloudSyncActive`), and (c) no database replacement is waiting for a relaunch.
 
 ### Trade-offs
 
@@ -88,5 +88,5 @@ The implementation leverages a known `NSPersistentCloudKitContainer` behavior: `
 
 ### Not Implemented (by design)
 - No UI for heartbeat status (spec says "invisible to the user")
-- No dedicated unit tests (straightforward fetch-or-create + save; verified via integration)
-- No explicit `stopHeartbeat()` call site (process cleanup handles it)
+- No dedicated unit tests for the fetch-or-create + save itself (verified via integration); the start/stop lifecycle is covered by `MCPHeartbeatLifecycleTests`
+- `stopHeartbeat()` is called when the MCP listener stops or fails and when a database replacement completes; otherwise process cleanup handles it

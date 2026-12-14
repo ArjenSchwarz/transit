@@ -39,7 +39,7 @@ Not changed: retry behaviour, port-change behaviour (T-2203), heartbeat interval
 **Test file:** `Transit/TransitTests/MCPHeartbeatLifecycleTests.swift`
 **Run command:** `make test-quick TEST_TARGETS=TransitTests/MCPHeartbeatLifecycleTests`
 
-Covers invalid port, bind failure on an occupied port, failed restart to an occupied port and to an invalid port after the heartbeat was running, successful start/stop, and a successful port change. The Settings view and `startMCPServerIfEnabled` are not driven directly; they no longer touch the heartbeat.
+Covers invalid port, bind failure on an occupied port, failed restart to an occupied port and to an invalid port after the heartbeat was running, successful start/stop, a successful port change, and a listener that binds after a database replacement (the heartbeat stays stopped). The Settings view and `startMCPServerIfEnabled` are not driven directly; they no longer touch the heartbeat.
 
 ## Affected Files
 
