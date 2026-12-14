@@ -19,5 +19,5 @@
 
 ## Task Edit Milestone Revalidation (T-2128)
 
-- `TaskEditApplier.apply` validates a newly selected (changed, non-nil) milestone with `TaskCreationMilestoneValidator` before `MilestoneService.setMilestone`. `setMilestone` itself checks project scope only, so the MCP and App Intent update paths (`TaskUpdateValidator.apply`) do not check milestone status.
-- The applier rejects a task whose `modelContext` is nil. Assigning `task.milestone` on a task that was deleted and saved puts the task back into the context, so the guard must come before any relationship write. `TaskEditMilestoneRejectionTests.milestoneForTaskWithoutContextIsRejected` pins this.
+- `TaskEditApplier.apply` validates a newly selected milestone with `TaskCreationMilestoneValidator` before `MilestoneService.setMilestone`. "Newly selected" means changed against the editor's baseline, non-nil, and different from the milestone the live task already holds; a selection the task already holds is neither validated nor written. `setMilestone` itself checks project scope only, so the MCP and App Intent update paths (`TaskUpdateValidator.apply`) do not check milestone status.
+- `apply` throws `TaskService.Error.taskNotFound` as its first step when `task.modelContext` is nil (the task was deleted and saved elsewhere). Keep the guard ahead of every write: assigning `task.milestone` on such a task made a fetch in the same context return the deleted task again. `TaskEditMilestoneRejectionTests` pins a name-only edit and a project plus milestone edit.

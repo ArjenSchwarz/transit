@@ -72,13 +72,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2128: The task editor now revalidates a newly selected milestone at save time against live and freshly committed state, rejecting one that was closed (Done/Abandoned) or deleted after selection with a clear message. An unchanged assigned closed milestone is still preserved. A selection the task already holds (another writer assigned the same milestone) is not revalidated, because nothing new is attached. Saving an edit to a task that was deleted elsewhere is now rejected before anything is written, with its own message.
+
 - T-2455: MCP reads no longer leave their private `ModelContext` alive. Each read used to keep one more full copy of the task table in memory for the life of the app (725 MB after two days in the installed build), because the capture resolved both sides of the project, milestone and task relationships in one context and SwiftData then never released it. Project and milestone membership lists are now built from the fetched rows (`MCPReadMembership`), with unchanged read output. `MCPReadCaptureContextReleaseTests` covers eleven read shapes.
 
 - T-2081: Task suggestion lists in Shortcuts (task picker and created-task picker) now skip tasks whose project has not synced yet before applying the 10-item limit, so valid older tasks still appear during a partial CloudKit import.
-
-- T-2128: The task editor now revalidates a newly selected milestone at save time against live and freshly committed state, rejecting one that was closed (Done/Abandoned) or deleted after selection with a clear message. An unchanged assigned closed milestone is still preserved.
-
-- T-2128: The task editor now revalidates a newly selected milestone at save time against live and freshly committed state, rejecting one that was closed (Done/Abandoned) or deleted after selection with a clear message. An unchanged assigned closed milestone is still preserved. A selection that cannot be validated, because the task has no project or was deleted elsewhere, is rejected instead of being assigned unchecked.
 
 - T-2266: The task editor now clears the milestone selection whenever the project changes to one the milestone does not belong to, including a return to the original project, so a milestone picked under another project can no longer cause a project-mismatch save failure. A "Use Updated Values" rebase onto a task a peer moved keeps the milestone that came with the new project.
 
