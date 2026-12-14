@@ -89,4 +89,28 @@ struct TaskEntityQueryTests {
         #expect(entities.first?.name == "Task 11")
         #expect(entities.last?.name == "Task 2")
     }
+
+    // T-2081: nil-project tasks among the newest must not consume suggestion slots.
+    @Test func suggestedEntitiesSkipsNewestTasksMissingProjectBeforeCapping() throws {
+        let env = try makeEnv()
+        let project = makeProject(in: env.context)
+        let base = Date.now
+
+        for index in 0..<12 {
+            let task = makeTask(
+                in: env.context,
+                project: project,
+                name: "Task \(index)",
+                displayID: index + 1,
+                lastChange: base.addingTimeInterval(TimeInterval(index))
+            )
+            if index >= 8 { task.project = nil }
+        }
+
+        let entities = try TaskEntityQuery.suggestedEntities(taskService: env.taskService)
+
+        #expect(entities.count == 8)
+        #expect(entities.first?.name == "Task 7")
+        #expect(entities.last?.name == "Task 0")
+    }
 }

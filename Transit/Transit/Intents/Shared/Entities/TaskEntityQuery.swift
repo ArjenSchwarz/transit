@@ -52,8 +52,17 @@ struct TaskEntityQuery: EntityQuery {
             return []
         }
 
+        // Convert lazily in recency order and stop at 10 valid entities, so tasks whose project
+        // has not synced yet (and are skipped) do not use up suggestion slots.
         let sorted = tasks.sorted { $0.lastStatusChangeDate > $1.lastStatusChangeDate }
-        return entities(from: Array(sorted.prefix(10)))
+        var entities: [TaskEntity] = []
+        for task in sorted {
+            if let entity = try? TaskEntity.from(task) {
+                entities.append(entity)
+                if entities.count == 10 { break }
+            }
+        }
+        return entities
     }
 
     static func entities(from tasks: [TransitTask]) -> [TaskEntity] {

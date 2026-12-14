@@ -89,4 +89,28 @@ struct TaskCreationResultTests {
     @Test func displayRepresentationFallsBackForUnknownStatus() {
         #expect(subtitle(status: "on-hold") == "Proj • T-5 • On Hold")
     }
+
+    // T-2081: nil-project tasks among the newest must not consume suggestion slots.
+    @Test func suggestedEntitiesSkipsNewestTasksMissingProjectBeforeCapping() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let store = InMemoryCounterStore()
+        let taskService = TaskService(
+            modelContext: context,
+            displayIDAllocator: DisplayIDAllocator(store: store)
+        )
+        let base = Date.now
+
+        for index in 0..<12 {
+            let task = makeTask(in: context, name: "Task \(index)", displayID: index + 1)
+            task.creationDate = base.addingTimeInterval(TimeInterval(index))
+            if index >= 8 { task.project = nil }
+        }
+
+        let results = try TaskCreationResultQuery.suggestedEntities(taskService: taskService)
+
+        #expect(results.count == 8)
+        #expect(results.first?.name == "Task 7")
+        #expect(results.last?.name == "Task 0")
+    }
 }
