@@ -156,10 +156,11 @@ final class TaskService {
 
     // MARK: - Project Management
 
-    /// Changes a task's project. Clears milestone before the change to enforce
-    /// Decision 6 (milestones are scoped to a project).
+    /// Changes a task's project, clearing the milestone (Decision 6). Throws
+    /// `projectNotFound` if a peer deleted the target project. [T-2349]
     func changeProject(task: TransitTask, to newProject: Project, save: Bool = true) throws {
         if task.project?.id != newProject.id {
+            try CreationProjectValidator.validate(newProject, in: modelContext, error: Error.projectNotFound)
             task.milestone = nil
         }
         task.project = newProject
