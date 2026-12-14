@@ -51,7 +51,7 @@ View editors (`TaskEditView`, `ProjectEditView`, `MilestoneEditView`, `AddTaskSh
 
 - A raw `rollback()` on the shared context would not trigger the retry. There is none today: the two raw calls (`SyncManager.beat`, `DatabaseBackupService`) use their own contexts.
 - A pass that throws (maintenance gate, failed save) waits for the next lifecycle or name-change trigger.
-- Not verified: iOS (the focused suites run on macOS), and autosave, which is on outside production mode and is assumed to post `didSave` like any other save.
+- Not verified: iOS (the focused suites run on macOS). Autosave is on in normal production use (it is disabled at launch and re-enabled after migration verification); a standalone probe on macOS showed an autosave on `mainContext` posts `didSave` like an explicit save, but no kept test covers autosave or the on-disk `mainContext`.
 
 ## Regression Test
 
