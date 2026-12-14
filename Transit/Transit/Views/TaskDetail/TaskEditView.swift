@@ -367,7 +367,7 @@ extension TaskEditView {
             }
             dismissAll()
         } catch {
-            errorMessage = "Could not save task. Please try again."
+            errorMessage = TaskEditApplier.saveFailureMessage(for: error)
         }
     }
 
