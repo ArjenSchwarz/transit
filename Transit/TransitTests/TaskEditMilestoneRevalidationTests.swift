@@ -10,10 +10,6 @@ import Testing
 @MainActor @Suite(.serialized)
 struct TaskEditMilestoneRevalidationTests {
 
-    private func makeMilestone(_ env: TaskEditTestEnv) async throws -> Milestone {
-        try await env.milestoneService.createMilestone(name: "M1", description: nil, project: env.project)
-    }
-
     private func mergeSelecting(_ milestone: Milestone, on task: TransitTask) -> (TaskEditMerge, TaskEditSnapshot) {
         let baseline = TaskEditSnapshot(task: task)
         var edited = baseline
@@ -22,24 +18,14 @@ struct TaskEditMilestoneRevalidationTests {
         return (TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task)), edited)
     }
 
-    private func peerClose(_ milestone: Milestone, to status: MilestoneStatus, in env: TaskEditTestEnv) throws {
-        let id = milestone.id
-        let peer = ModelContext(env.context.container)
-        let peerMilestone = try #require(try peer.fetch(
-            FetchDescriptor<Milestone>(predicate: #Predicate { $0.id == id })
-        ).first)
-        peerMilestone.statusRawValue = status.rawValue
-        try peer.save()
-    }
-
     @Test(arguments: [MilestoneStatus.done, .abandoned])
     func milestoneClosedByPeerBeforeSaveIsRejected(status: MilestoneStatus) async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         let (merge, edited) = mergeSelecting(milestone, on: task)
 
-        try peerClose(milestone, to: status, in: env)
+        try env.peerClose(milestone, to: status)
 
         #expect(throws: TaskService.Error.milestoneNotOpen) {
             try env.context.saveOrRollback {
@@ -55,7 +41,7 @@ struct TaskEditMilestoneRevalidationTests {
     @Test func milestoneClosedLocallyBeforeSaveIsRejected() async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         let (merge, edited) = mergeSelecting(milestone, on: task)
 
         try env.milestoneService.updateStatus(milestone, to: .done)
@@ -71,16 +57,10 @@ struct TaskEditMilestoneRevalidationTests {
     @Test func milestoneDeletedByPeerBeforeSaveIsRejected() async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         let (merge, edited) = mergeSelecting(milestone, on: task)
 
-        let id = milestone.id
-        let peer = ModelContext(env.context.container)
-        let peerMilestone = try #require(try peer.fetch(
-            FetchDescriptor<Milestone>(predicate: #Predicate { $0.id == id })
-        ).first)
-        peer.delete(peerMilestone)
-        try peer.save()
+        try env.peerChange(milestone) { peer, copy in peer.delete(copy) }
 
         #expect(throws: TaskService.Error.milestoneNotOpen) {
             try env.context.saveOrRollback {
@@ -94,7 +74,7 @@ struct TaskEditMilestoneRevalidationTests {
     @Test func openMilestoneSelectionStillSucceeds() async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         let (merge, edited) = mergeSelecting(milestone, on: task)
 
         try env.context.saveOrRollback {
@@ -106,7 +86,7 @@ struct TaskEditMilestoneRevalidationTests {
     @Test func unchangedClosedMilestoneIsPreserved() async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         try env.milestoneService.setMilestone(milestone, on: task)
         try env.milestoneService.updateStatus(milestone, to: .done)
 
@@ -126,7 +106,7 @@ struct TaskEditMilestoneRevalidationTests {
     @Test func clearingAClosedMilestoneIsAllowed() async throws {
         let env = try TaskEditTestEnv.make()
         let task = try await env.makeTask()
-        let milestone = try await makeMilestone(env)
+        let milestone = try await env.makeMilestone()
         try env.milestoneService.setMilestone(milestone, on: task)
         try env.milestoneService.updateStatus(milestone, to: .done)
 
@@ -139,5 +119,168 @@ struct TaskEditMilestoneRevalidationTests {
             try env.apply(merge, edited: edited, to: task, project: env.project, milestone: nil)
         }
         #expect(task.milestone == nil)
+    }
+
+    /// The validator reads the task's project after `changeProject` has run, so
+    /// a milestone of the new project is accepted in the same edit.
+    @Test func openMilestoneOfNewProjectSavesWithTheProjectChange() async throws {
+        let env = try TaskEditTestEnv.make()
+        let task = try await env.makeTask()
+        let target = try env.makeSavedProject()
+        let milestone = try await env.makeMilestone(in: target)
+
+        let baseline = TaskEditSnapshot(task: task)
+        var edited = baseline
+        edited.projectID = target.id
+        edited.milestoneID = milestone.id
+        let merge = TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task))
+
+        try env.context.saveOrRollback {
+            try env.apply(merge, edited: edited, to: task, project: target, milestone: milestone)
+        }
+        #expect(task.project?.id == target.id)
+        #expect(task.milestone?.id == milestone.id)
+    }
+
+    @Test func milestoneOfOldProjectIsRejectedWithTheProjectChange() async throws {
+        let env = try TaskEditTestEnv.make()
+        let task = try await env.makeTask()
+        let target = try env.makeSavedProject()
+        let milestone = try await env.makeMilestone()
+
+        let baseline = TaskEditSnapshot(task: task)
+        var edited = baseline
+        edited.projectID = target.id
+        edited.milestoneID = milestone.id
+        let merge = TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task))
+
+        #expect(throws: TaskService.Error.milestoneProjectMismatch) {
+            try env.context.saveOrRollback {
+                try env.apply(merge, edited: edited, to: task, project: target, milestone: milestone)
+            }
+        }
+        #expect(TaskEditSnapshot(task: task) == baseline)
+    }
+}
+
+/// T-2128: a rejected milestone leaves nothing behind, and a selection that
+/// cannot be validated is rejected rather than assigned unchecked.
+@MainActor @Suite(.serialized)
+struct TaskEditMilestoneRejectionTests {
+
+    @Test func rejectedMilestoneRollsBackEveryEditedField() async throws {
+        let env = try TaskEditTestEnv.make()
+        let task = try await env.makeTask()
+        let target = try env.makeSavedProject()
+        let milestone = try await env.makeMilestone(in: target)
+
+        let baseline = TaskEditSnapshot(task: task)
+        var edited = baseline
+        edited.name = "Edited name"
+        edited.description = "Edited description"
+        edited.type = .bug
+        edited.priority = .high
+        edited.status = .inProgress
+        edited.projectID = target.id
+        edited.milestoneID = milestone.id
+        edited.metadata = ["branch": "edited"]
+        let merge = TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task))
+        #expect(Set(merge.changedFields) == Set(TaskEditField.allCases))
+
+        try env.peerClose(milestone, to: .done)
+
+        #expect(throws: TaskService.Error.milestoneNotOpen) {
+            try env.context.saveOrRollback {
+                try env.apply(merge, edited: edited, to: task, project: target, milestone: milestone)
+            }
+        }
+        #expect(TaskEditSnapshot(task: task) == baseline)
+        #expect(!env.context.hasChanges)
+        let committed = try #require(
+            try ModelContext(env.context.container).fetch(FetchDescriptor<TransitTask>()).first
+        )
+        #expect(TaskEditSnapshot(task: committed) == baseline)
+    }
+
+    @Test func milestoneForTaskWithoutProjectIsRejected() async throws {
+        let env = try TaskEditTestEnv.make()
+        let task = try await env.makeTask()
+        let milestone = try await env.makeMilestone()
+
+        let baseline = TaskEditSnapshot(task: task)
+        var edited = baseline
+        edited.milestoneID = milestone.id
+        let merge = TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task))
+        task.project = nil
+
+        #expect(throws: MilestoneService.Error.projectRequired) {
+            try env.context.saveOrRollback {
+                try env.apply(merge, edited: edited, to: task, milestone: milestone)
+            }
+        }
+        #expect(task.milestone == nil)
+    }
+
+    /// A deleted task has no context to validate against. Only the milestone
+    /// changes here, so nothing else touches the deleted model.
+    @Test func milestoneForTaskWithoutContextIsRejected() async throws {
+        let env = try TaskEditTestEnv.make()
+        let task = try await env.makeTask()
+        let milestone = try await env.makeMilestone()
+
+        let baseline = TaskEditSnapshot(task: task)
+        var edited = baseline
+        edited.milestoneID = milestone.id
+        let merge = TaskEditMerge(original: baseline, edited: edited, live: TaskEditSnapshot(task: task))
+
+        env.context.delete(task)
+        try env.context.save()
+        try #require(task.modelContext == nil)
+
+        #expect(throws: TaskService.Error.taskNotFound) {
+            try env.apply(merge, edited: edited, to: task, milestone: milestone)
+        }
+        #expect(try env.context.fetch(FetchDescriptor<TransitTask>()).isEmpty)
+    }
+
+    @Test func rejectedMilestoneGetsItsOwnSaveFailureMessage() {
+        let milestoneMessage = "The selected milestone is no longer available. Choose another milestone and save again."
+        let genericMessage = "Could not save task. Please try again."
+
+        #expect(TaskEditApplier.saveFailureMessage(for: TaskService.Error.milestoneNotOpen) == milestoneMessage)
+        #expect(TaskEditApplier.saveFailureMessage(for: TaskService.Error.milestoneProjectMismatch) == milestoneMessage)
+        #expect(TaskEditApplier.saveFailureMessage(for: MilestoneService.Error.projectMismatch) == genericMessage)
+        #expect(TaskEditApplier.saveFailureMessage(for: TaskService.Error.taskNotFound) == genericMessage)
+    }
+}
+
+// MARK: - Fixture helpers
+
+extension TaskEditTestEnv {
+    fileprivate func makeMilestone(in project: Project? = nil) async throws -> Milestone {
+        try await milestoneService.createMilestone(name: "M1", description: nil, project: project ?? self.project)
+    }
+
+    fileprivate func makeSavedProject() throws -> Project {
+        let target = Project(name: "Target", description: "", gitRepo: nil, colorHex: "#00FF00")
+        context.insert(target)
+        try context.save()
+        return target
+    }
+
+    /// Commits a change to `milestone` from a different `ModelContext`, leaving
+    /// the editor's registered copy stale.
+    fileprivate func peerChange(_ milestone: Milestone, _ change: (ModelContext, Milestone) -> Void) throws {
+        let id = milestone.id
+        let peer = ModelContext(context.container)
+        let copy = try #require(try peer.fetch(
+            FetchDescriptor<Milestone>(predicate: #Predicate { $0.id == id })
+        ).first)
+        change(peer, copy)
+        try peer.save()
+    }
+
+    fileprivate func peerClose(_ milestone: Milestone, to status: MilestoneStatus) throws {
+        try peerChange(milestone) { _, copy in copy.statusRawValue = status.rawValue }
     }
 }
