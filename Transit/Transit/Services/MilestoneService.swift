@@ -12,6 +12,8 @@ import SwiftData
 final class MilestoneService: NSObject {
 
     private let modelContext: ModelContext
+    /// True when the last duplicate-name pass deferred because the context was dirty.
+    private(set) var isNameReconciliationDeferred = false
     private let displayIDAllocator: DisplayIDAllocator
 
     /// Injected store reads for direct lookup and collision checks.
@@ -322,7 +324,19 @@ final class MilestoneService: NSObject {
     @discardableResult
     func reconcileDuplicateNames() throws -> Int {
         try DatabaseMaintenanceGate.shared.requireMutationAvailable(in: modelContext.container)
-        return try MilestoneNameReconciler(modelContext: modelContext).reconcile()
+        let renamed = try MilestoneNameReconciler(modelContext: modelContext).reconcile()
+        // A completed pass leaves the context clean, so remaining changes mean the
+        // reconciler deferred to another workflow's unsaved edit (T-2179).
+        isNameReconciliationDeferred = modelContext.hasChanges
+        return renamed
+    }
+
+    /// Re-runs a previously deferred reconciliation. Called when the shared context
+    /// saves, so a deferral does not wait for an unrelated lifecycle event (T-2179).
+    /// No-op unless a pass was deferred, so it cannot loop on its own saves.
+    func retryDeferredNameReconciliation() {
+        guard isNameReconciliationDeferred else { return }
+        _ = try? reconcileDuplicateNames()
     }
 
     func milestonesForProject(_ project: Project, status: MilestoneStatus? = nil) throws -> [Milestone] {

@@ -22,6 +22,8 @@ enum ProjectMutationError: Error {
 final class ProjectService {
 
     private let modelContext: ModelContext
+    /// True when the last duplicate-name pass deferred because the context was dirty.
+    private(set) var isNameReconciliationDeferred = false
 
     /// Store reads for project lookup and name-uniqueness invariants. Separate from
     /// `modelContext` only so tests can inject a failing fetch (T-1614); production
@@ -178,7 +180,19 @@ final class ProjectService {
     @discardableResult
     func reconcileDuplicateNames() throws -> Int {
         try DatabaseMaintenanceGate.shared.requireMutationAvailable(in: modelContext.container)
-        return try ProjectNameReconciler(modelContext: modelContext).reconcile()
+        let renamed = try ProjectNameReconciler(modelContext: modelContext).reconcile()
+        // A completed pass leaves the context clean, so remaining changes mean the
+        // reconciler deferred to another workflow's unsaved edit (T-2179).
+        isNameReconciliationDeferred = modelContext.hasChanges
+        return renamed
+    }
+
+    /// Re-runs a previously deferred reconciliation. Called when the shared context
+    /// saves, so a deferral does not wait for an unrelated lifecycle event (T-2179).
+    /// No-op unless a pass was deferred, so it cannot loop on its own saves.
+    func retryDeferredNameReconciliation() {
+        guard isNameReconciliationDeferred else { return }
+        _ = try? reconcileDuplicateNames()
     }
 
     // MARK: - Queries

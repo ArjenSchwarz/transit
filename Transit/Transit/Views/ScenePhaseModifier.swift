@@ -53,5 +53,11 @@ struct ScenePhaseModifier: ViewModifier {
                 // observation provides the post-sync pass; reconciliation is idempotent.
                 try? milestoneService.reconcileDuplicateNames()
             }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+                // A pass deferred by another editor's unsaved changes (T-2179) retries
+                // when that editor saves; neither fingerprint changes in that case.
+                projectService.retryDeferredNameReconciliation()
+                milestoneService.retryDeferredNameReconciliation()
+            }
     }
 }
