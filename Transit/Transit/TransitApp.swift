@@ -178,6 +178,7 @@ struct TransitApp: App {
         )
         let server = MCPServer(toolHandler: mcpToolHandler, readCoordinator: readCoordinator)
         self.mcpServer = server
+        syncManager.followMCPServer(server, container: container)
         Self.installBackupMaintenance(container: container, syncManager: syncManager,
             connectivityMonitor: connectivityMonitor, server: server, coordinator: writeCoordinator)
         #else
@@ -361,7 +362,6 @@ extension TransitApp {
         // Skip MCP server in unit test host to avoid port conflicts across test runs
         guard Self.persistenceMode.permitsAutomaticMCPStartup, mcpSettings.isEnabled else { return }
         await mcpServer.start(port: mcpSettings.port)
-        syncManager.startHeartbeat(container: container)
     }
     #endif
 }

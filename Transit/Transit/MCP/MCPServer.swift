@@ -40,6 +40,15 @@ final class MCPServer {
     /// instead of a bare "Stopped".
     private(set) var startError: String?
 
+    /// True only while the listener is bound and accepting connections. Unlike
+    /// `isRunning` (set when a launch is requested), this stays false when the
+    /// bind fails and drops back to false when the listener exits or is torn down.
+    private(set) var isListening = false
+
+    /// Called on every change of `isListening`, so dependents such as the sync
+    /// heartbeat follow the server's real state from one place.
+    var onListeningChange: (@MainActor (Bool) -> Void)?
+
     private let backgroundActivity: MCPServerBackgroundActivity
     private var servingActivity: NSObjectProtocol?
 
@@ -155,6 +164,7 @@ extension MCPServer {
         // as a start failure for a server the caller just asked to stop.
         serverGeneration += 1
         activeServer = nil
+        setListening(false)
         await currentServer.serviceGroup.triggerGracefulShutdown()
         await currentServer.task.value
         endServingActivity()
@@ -173,9 +183,22 @@ extension MCPServer {
         backgroundActivity.end(servingActivity)
     }
 
+    private func setListening(_ listening: Bool) {
+        guard isListening != listening else { return }
+        isListening = listening
+        onListeningChange?(listening)
+    }
+
+    /// Ignore a bind report from a listener replaced by a newer generation.
+    func listenerDidBind(generation: Int) {
+        guard serverGeneration == generation, activeServer != nil else { return }
+        setListening(true)
+    }
+
     /// Ignore completion from a listener replaced by a newer generation.
     func listenerDidExit(generation: Int, failure: String?) {
         guard serverGeneration == generation else { return }
+        setListening(false)
         if let listenerScope { readCoordinator.stopListener(listenerScope) }
         listenerScope = nil
         toolHandler.setTaskQueryAdmission(open: false)
@@ -200,12 +223,16 @@ extension MCPServer {
         let setNotRunning = { @MainActor [weak self] (failure: String?) in
             self?.listenerDidExit(generation: currentGeneration, failure: failure)
         }
+        let setBound = { @MainActor [weak self] in
+            self?.listenerDidBind(generation: currentGeneration)
+        }
         let app = Application(
             router: Self.makeRouter(handler: handler, readCoordinator: readCoordinator,
                 admissionOwner: .listener(scope)),
             configuration: .init(
                 address: .hostname("127.0.0.1", port: port)
-            )
+            ),
+            onServerRunning: { _ in await setBound() }
         )
         // No unix signal traps (`runService()` would install SIGTERM/SIGINT by
         // default): they change the process's signal disposition permanently,

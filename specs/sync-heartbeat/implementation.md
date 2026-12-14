@@ -66,7 +66,7 @@ The implementation leverages a known `NSPersistentCloudKitContainer` behavior: `
 ### Architecture Impact
 
 - **Schema**: `SyncHeartbeat` is the fifth SwiftData entity. It's registered in both the app schema and test schema. It participates in CloudKit sync (the record appears in the private database on all devices).
-- **Lifecycle**: Tied to MCP server startup via `startMCPServerIfEnabled()`. No explicit stop on MCP disable — the Task is cleaned up on process termination. This is acceptable because the MCP server itself runs for the app's lifetime once started.
+- **Lifecycle**: Follows the MCP listener's actual state (T-2006). `MCPServer.isListening` becomes true when Hummingbird reports the socket bound (`onServerRunning`) and false when the listener exits, fails to bind or is torn down (stop, restart, invalid port). `SyncManager.followMCPServer(_:container:)` turns each change into `startHeartbeat`/`stopHeartbeat`, wired once in `TransitApp.init`. A failed start or a failed port-change restart therefore leaves the heartbeat stopped; a successful port change stops it briefly and restarts it once the new listener binds. The database-replacement path still calls `stopHeartbeat()` directly.
 - **No coupling**: The heartbeat doesn't affect any other service. Other services don't know it exists. The `SyncHeartbeat` record is never queried by anything other than `beat()`.
 
 ### Potential Issues
