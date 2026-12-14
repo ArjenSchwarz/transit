@@ -37,6 +37,7 @@ struct DeferredNameReconciliationRetryTests {
         project.name = "Edited"  // unrelated unsaved edit
         #expect(try service.reconcileDuplicateNames() == 0)
         #expect(second.name == "beta", "Deferred while the context is dirty")
+        #expect(service.isNameReconciliationDeferred)
 
         try context.save()
         service.retryDeferredNameReconciliation()

@@ -51,13 +51,8 @@ struct ScenePhaseModifier: ViewModifier {
             .onChange(of: milestoneNameFingerprint) {
                 // CloudKit imports may complete after launch/foreground hooks. Query
                 // observation provides the post-sync pass; reconciliation is idempotent.
+                // A pass that defers here is retried by `DeferredNameReconciliationRetrier`.
                 try? milestoneService.reconcileDuplicateNames()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
-                // A pass deferred by another editor's unsaved changes (T-2179) retries
-                // when that editor saves; neither fingerprint changes in that case.
-                projectService.retryDeferredNameReconciliation()
-                milestoneService.retryDeferredNameReconciliation()
             }
     }
 }

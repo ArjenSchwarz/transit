@@ -1,6 +1,12 @@
+import Foundation
 import SwiftData
 
 extension ModelContext {
+
+    /// Posted by `safeRollback()` with the context as `object`, once the context is
+    /// clean again. SwiftData posts `didSave` for a save but nothing for a rollback,
+    /// so work waiting for a clean context could not otherwise see a discard (T-2179).
+    static let didSafeRollback = Notification.Name("Transit.ModelContext.didSafeRollback")
 
     /// Performs a rollback and forces re-faulting of all `@Model` objects.
     ///
@@ -17,6 +23,7 @@ extension ModelContext {
     func safeRollback() {
         rollback()
         refaultAllEntities()
+        NotificationCenter.default.post(name: Self.didSafeRollback, object: self)
     }
 
     /// Forces re-faulting of all registered `@Model` objects by fetching

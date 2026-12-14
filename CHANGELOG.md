@@ -72,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- T-2179: Duplicate milestone and project name reconciliation that deferred because another editor had unsaved changes now retries when the shared context saves, instead of waiting for an unrelated lifecycle or name-change event. A cancel/rollback posts no save notification and still waits for the next trigger.
+- T-2179: Duplicate milestone and project name reconciliation that deferred because another workflow had unsaved changes now retries once those changes are saved or rolled back, instead of waiting for an unrelated lifecycle or name-change event. The retry runs on the next main-actor turn and never commits another workflow's unsaved changes.
 
 - T-2343: Task creation now rejects a milestone that a peer deleted while display-ID allocation was suspended when the local copy of that milestone has an unsaved edit, reporting `milestoneNotOpen` (`MILESTONE_NOT_OPEN` over MCP) instead of saving a task for a deleted milestone. A peer deletion without a local unsaved edit was already rejected and is unchanged. Milestones inserted but not yet saved stay assignable.
 

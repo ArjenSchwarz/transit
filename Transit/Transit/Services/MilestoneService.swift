@@ -12,14 +12,15 @@ import SwiftData
 final class MilestoneService: NSObject {
 
     private let modelContext: ModelContext
-    /// True when the last duplicate-name pass deferred because the context was dirty.
-    private(set) var isNameReconciliationDeferred = false
     private let displayIDAllocator: DisplayIDAllocator
 
     /// Injected store reads for direct lookup and collision checks.
     private let fetcher: any ModelFetching
     private let usedDisplayIDs: UsedDisplayIDs
     private let mutationSave: (ModelContext) throws -> Void
+
+    /// A duplicate-name pass is owed: the last one deferred to unsaved changes (T-2179).
+    private(set) var isNameReconciliationDeferred = false
 
     /// Single-flight guard for `promoteProvisionalMilestones`. Prevents
     /// concurrent promotion runs from overlapping (T-597).
@@ -323,17 +324,17 @@ final class MilestoneService: NSObject {
     /// same names independently. Returns the number of records renamed.
     @discardableResult
     func reconcileDuplicateNames() throws -> Int {
+        // Cleared first: this pass's own save or rollback must find nothing to retry.
+        isNameReconciliationDeferred = false
         try DatabaseMaintenanceGate.shared.requireMutationAvailable(in: modelContext.container)
         let renamed = try MilestoneNameReconciler(modelContext: modelContext).reconcile()
-        // A completed pass leaves the context clean, so remaining changes mean the
-        // reconciler deferred to another workflow's unsaved edit (T-2179).
+        // A completed pass leaves the context clean; remaining changes mean it deferred.
         isNameReconciliationDeferred = modelContext.hasChanges
         return renamed
     }
 
-    /// Re-runs a previously deferred reconciliation. Called when the shared context
-    /// saves, so a deferral does not wait for an unrelated lifecycle event (T-2179).
-    /// No-op unless a pass was deferred, so it cannot loop on its own saves.
+    /// Re-runs a deferred pass; a no-op otherwise. `DeferredNameReconciliationRetrier`
+    /// calls it once the shared context has saved or rolled back (T-2179).
     func retryDeferredNameReconciliation() {
         guard isNameReconciliationDeferred else { return }
         _ = try? reconcileDuplicateNames()

@@ -20,6 +20,7 @@ struct TransitApp: App {
     private let projectService: ProjectService
     private let commentService: CommentService
     private let milestoneService: MilestoneService
+    private let nameReconciliationRetrier: DeferredNameReconciliationRetrier
     private let maintenanceService: DisplayIDMaintenanceService
     private let displayIDAllocator: DisplayIDAllocator
     private let milestoneIDAllocator: DisplayIDAllocator
@@ -104,6 +105,8 @@ struct TransitApp: App {
         self.projectService = projectService
         let milestoneService = MilestoneService(modelContext: context, displayIDAllocator: milestoneAllocator)
         self.milestoneService = milestoneService
+        self.nameReconciliationRetrier = DeferredNameReconciliationRetrier(
+            modelContext: context, projectService: projectService, milestoneService: milestoneService)
         let connectivityMonitor = ConnectivityMonitor()
         self.connectivityMonitor = connectivityMonitor
         if mode.permitsCloudSync {
