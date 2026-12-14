@@ -10,4 +10,4 @@ The sync guard was placed at the top of the method and gated both display-ID pro
 Moved the `isCloudSyncActive` guard after the reconcile step (still inside the single-flight guard). Sync-off now repairs names and returns before any allocator or counter access.
 
 ## Regression Test
-`SyncDisabledGatingTests.promoteProvisionalMilestones_withSyncOff_reconcilesNamesOnly`: duplicate names reconciled, provisional IDs untouched, counter store never accessed. Failed before the fix, passes after.
+`MilestoneSyncOffReconciliationTests.promoteProvisionalMilestones_withSyncOff_reconcilesNamesOnly` (`Transit/TransitTests/MilestoneSyncOffReconciliationTests.swift`): duplicate names reconciled with the older milestone keeping its name, provisional IDs untouched, counter store never accessed. Failed before the fix, passes after.

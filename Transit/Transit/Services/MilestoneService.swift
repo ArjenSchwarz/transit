@@ -192,7 +192,9 @@ final class MilestoneService: NSObject {
 
     // MARK: - Promotion
 
-    /// Finds milestones with provisional display IDs, allocates permanent IDs.
+    /// Reconciles duplicate milestone names, then finds milestones with provisional
+    /// display IDs and allocates permanent IDs. Name reconciliation is local and runs
+    /// regardless of sync state; ID promotion only runs while iCloud Sync is active.
     /// Called from ConnectivityMonitor.onRestore and ScenePhaseModifier.
     /// `save` is injectable for tests that need to simulate a save failure
     /// after the permanent ID has been assigned in memory.

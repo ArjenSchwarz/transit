@@ -32,6 +32,8 @@ struct MilestoneSyncOffReconciliationTests {
 
         let names = [first.name, second.name].map { $0.lowercased() }
         #expect(Set(names).count == 2, "Duplicate milestone names must be reconciled while sync is off")
+        #expect(first.name == "Beta", "The older milestone keeps its name")
+        #expect(second.name != "beta", "The later-created milestone is the one renamed")
         #expect(first.permanentDisplayId == nil && second.permanentDisplayId == nil)
         let untouched = await store.wasNeverAccessed
         #expect(untouched, "Counter store must not be accessed while sync is off")
