@@ -325,7 +325,7 @@ extension CommentServiceTests {
         let testContainer = try TestModelContainer()
         let context = testContainer.context
         let service = CommentService(modelContext: context)
-        let task = makeTaskForPeerDeletion(in: context)
+        let task = try makeSavedTask(in: context)
         let taskID = task.id
 
         let peer = ModelContext(testContainer.container)
@@ -341,12 +341,55 @@ extension CommentServiceTests {
         #expect(try ModelContext(testContainer.container).fetch(FetchDescriptor<Transit.Comment>()).isEmpty)
     }
 
-    private func makeTaskForPeerDeletion(in context: ModelContext) -> TransitTask {
-        let project = Project(name: "P", description: "", gitRepo: nil, colorHex: "#FF0000")
-        context.insert(project)
-        let task = TransitTask(name: "Task", type: .feature, project: project, displayID: .permanent(1))
-        context.insert(task)
-        try? context.save()
+    /// A delete pending in the live context is honoured before it is saved.
+    @Test func addComment_rejectsTaskPendingDeletionInLiveContext() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = try makeSavedTask(in: context)
+
+        context.delete(task)
+
+        #expect(throws: CommentService.Error.taskNotFound) {
+            try service.addComment(to: task, content: "Lost?", authorName: "Alice", isAgent: false, save: nil)
+        }
+        #expect(context.insertedModelsArray.isEmpty)
+    }
+
+    /// An unsaved task is absent from committed storage but stays commentable,
+    /// so a task and its first comment can be saved together.
+    @Test func addComment_acceptsTaskInsertedButNotYetSaved() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = makeTask(in: context)
+        let taskID = task.id
+        #expect(try ModelContext(testContainer.container).fetch(FetchDescriptor<TransitTask>()).isEmpty)
+
+        try service.addComment(to: task, content: "Kept", authorName: "Alice", isAgent: false, save: nil)
+        try context.save()
+
+        let saved = try ModelContext(testContainer.container).fetch(CommentService.descriptor(for: taskID))
+        #expect(saved.map(\.content) == ["Kept"])
+    }
+
+    /// The committed-storage check must not reject a saved, registered task.
+    @Test func addComment_acceptsCommittedRegisteredTask() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = try makeSavedTask(in: context)
+        let taskID = task.id
+
+        try service.addComment(to: task, content: "Kept", authorName: "Alice", isAgent: false)
+
+        let saved = try ModelContext(testContainer.container).fetch(CommentService.descriptor(for: taskID))
+        #expect(saved.map(\.content) == ["Kept"])
+    }
+
+    private func makeSavedTask(in context: ModelContext) throws -> TransitTask {
+        let task = makeTask(in: context)
+        try context.save()
         return task
     }
 }

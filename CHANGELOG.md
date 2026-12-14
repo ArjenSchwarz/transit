@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2360: Adding a comment to a task that another device or context has already deleted now fails with a task-not-found error instead of reporting success and losing the comment. The task detail view keeps the comment draft, MCP writes return `TASK_NOT_FOUND`, and a status change sent together with the comment is discarded with it.
+
 - T-2068: Duplicate milestone names within a project are now repaired on launch and foreground even when iCloud Sync is off. Previously the repair was skipped with sync off, so name-addressed milestone operations kept returning `AMBIGUOUS_MILESTONE`. Provisional display IDs are still left untouched while sync is off.
 
 - T-2203: Settings now shows a Retry button next to the MCP bind error. If the configured port was busy when MCP started, freeing it and pressing Retry starts the listener on that port without changing the port or toggling MCP off and on. Retry is not offered while the configured port is outside the valid range, since it could only fail again.
