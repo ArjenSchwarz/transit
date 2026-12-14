@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2297: Visual Add Task now reports `PROJECT_NOT_FOUND` instead of `TASK_CREATION_FAILED` when the selected project is deleted while the display ID is being allocated.
+
 - T-2360: Adding a comment to a task that another device or context has already deleted now fails with a task-not-found error instead of reporting success and losing the comment. The task detail view keeps the comment draft, and a status change sent together with the comment is discarded with it. MCP writes already returned `TASK_NOT_FOUND` for a deleted task and are unchanged.
 
 - T-2068: Duplicate milestone names within a project are now repaired on launch and foreground even when iCloud Sync is off. Previously the repair was skipped with sync off, so name-addressed milestone operations kept returning `AMBIGUOUS_MILESTONE`. Provisional display IDs are still left untouched while sync is off.

@@ -100,20 +100,39 @@ struct AddTaskIntent: AppIntent {
             )
         }
 
-        let task: TransitTask
+        let task = try await createTask(
+            name: trimmedName,
+            taskDescription: taskDescription,
+            type: type,
+            project: resolvedProject,
+            taskService: services.taskService
+        )
+
+        return try TaskCreationResult.from(task)
+    }
+
+    @MainActor
+    private static func createTask(
+        name: String,
+        taskDescription: String?,
+        type: TaskType,
+        project: Project,
+        taskService: TaskService
+    ) async throws -> TransitTask {
         do {
-            task = try await services.taskService.createTask(
-                name: trimmedName,
+            return try await taskService.createTask(
+                name: name,
                 description: taskDescription,
                 type: type,
-                project: resolvedProject
+                project: project
             )
         } catch TaskService.Error.invalidName {
             throw VisualIntentError.invalidInput("Name is required.")
+        } catch TaskService.Error.projectNotFound {
+            // The project was deleted while the display ID was being allocated [T-2297].
+            throw VisualIntentError.projectNotFound("Selected project no longer exists.")
         } catch {
             throw VisualIntentError.taskCreationFailed("Unable to create task.")
         }
-
-        return try TaskCreationResult.from(task)
     }
 }

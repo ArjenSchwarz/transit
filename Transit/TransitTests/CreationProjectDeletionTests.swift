@@ -88,6 +88,58 @@ struct CreationProjectDeletionTests {
         try expectNoProjectsOrTasks(in: testContainer.container)
     }
 
+    /// T-2297: the visual intent must report PROJECT_NOT_FOUND, not
+    /// TASK_CREATION_FAILED, when the project is deleted during allocation.
+    @Test func visualAddTaskReportsProjectDeletionWithEstablishedError() async throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let store = AllocationGatedCounterStore(initialNextDisplayID: 400)
+        let taskService = TaskService(
+            modelContext: context,
+            displayIDAllocator: DisplayIDAllocator(store: store)
+        )
+        let services = AddTaskIntent.Services(
+            taskService: taskService,
+            projectService: ProjectService(modelContext: context)
+        )
+        let project = try makeProject(in: context)
+        let projectID = project.id
+        let entity = ProjectEntity.from(project)
+
+        let creation = Task { @MainActor in
+            try await AddTaskIntent.execute(
+                name: "Must Not Persist",
+                taskDescription: nil,
+                type: .bug,
+                project: entity,
+                services: services
+            )
+        }
+
+        let allocationStarted = await store.waitUntilAllocationStarts()
+        #expect(allocationStarted, "Visual task creation never reached the allocation suspension")
+        guard allocationStarted else {
+            creation.cancel()
+            await store.releaseAllocation()
+            _ = try? await creation.value
+            return
+        }
+
+        try deleteProject(id: projectID, from: testContainer.container)
+        await store.releaseAllocation()
+
+        do {
+            _ = try await creation.value
+            Issue.record("Expected VisualIntentError.projectNotFound")
+        } catch let error as VisualIntentError {
+            guard case .projectNotFound = error else {
+                Issue.record("Expected projectNotFound, got \(error)")
+                return
+            }
+        }
+        try expectNoProjectsOrTasks(in: testContainer.container)
+    }
+
 #if os(macOS)
     @Test func mcpTaskCreationReportsProjectDeletionWithEstablishedError() async throws {
         let store = AllocationGatedCounterStore(initialNextDisplayID: 300)
