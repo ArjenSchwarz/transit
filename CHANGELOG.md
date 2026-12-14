@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2203: Settings now shows a Retry button next to the MCP bind error. If the configured port was busy when MCP started, freeing it and pressing Retry starts the listener on that port without changing the port or toggling MCP off and on.
+
 - T-2006: The sync heartbeat now runs only while the MCP listener is actually bound. An invalid port, a port already in use, or a failed port-change restart no longer leaves it writing to the database every 60 seconds, and it stops if the listener later exits.
 
 - T-2239: Shortcuts task results now show canonical status labels ("In Progress", "Ready for Review") instead of hyphenated "In-Progress" / "Ready-For-Review". Unrecognised synced statuses fall back to a humanised label; raw status values returned as data are unchanged.
