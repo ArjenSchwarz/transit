@@ -40,8 +40,9 @@ struct MilestoneNameReconciler {
 
     @discardableResult
     func reconcile() throws -> Int {
-        // Saving this shared context would also commit unrelated edits. Defer until
-        // a later lifecycle trigger if another workflow currently owns changes.
+        // Saving this shared context would also commit unrelated edits. Defer if
+        // another workflow currently owns changes; the service records the deferral
+        // and retries after that workflow saves or rolls back (T-2179).
         guard !modelContext.hasChanges else { return 0 }
 
         let milestones = try modelContext.fetch(FetchDescriptor<Milestone>())

@@ -28,6 +28,9 @@ final class ProjectService {
     /// always passes the same context.
     private let fetcher: any ModelFetching
 
+    /// A duplicate-name pass is owed: the last one deferred to unsaved changes (T-2179).
+    private(set) var isNameReconciliationDeferred = false
+
     init(modelContext: ModelContext, fetcher: (any ModelFetching)? = nil) {
         self.modelContext = modelContext
         self.fetcher = fetcher ?? modelContext
@@ -177,8 +180,20 @@ final class ProjectService {
     /// all task/milestone relationships. Returns the number of records renamed.
     @discardableResult
     func reconcileDuplicateNames() throws -> Int {
+        // Cleared first: this pass's own save or rollback must find nothing to retry.
+        isNameReconciliationDeferred = false
         try DatabaseMaintenanceGate.shared.requireMutationAvailable(in: modelContext.container)
-        return try ProjectNameReconciler(modelContext: modelContext).reconcile()
+        let renamed = try ProjectNameReconciler(modelContext: modelContext).reconcile()
+        // A completed pass leaves the context clean; remaining changes mean it deferred.
+        isNameReconciliationDeferred = modelContext.hasChanges
+        return renamed
+    }
+
+    /// Re-runs a deferred pass; a no-op otherwise. `DeferredNameReconciliationRetrier`
+    /// calls it once the shared context has saved or rolled back (T-2179).
+    func retryDeferredNameReconciliation() {
+        guard isNameReconciliationDeferred else { return }
+        _ = try? reconcileDuplicateNames()
     }
 
     // MARK: - Queries

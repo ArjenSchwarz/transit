@@ -72,7 +72,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2179: Duplicate milestone and project name reconciliation that deferred because another workflow had unsaved changes now retries once those changes are saved or rolled back, instead of waiting for an unrelated lifecycle or name-change event. The retry runs on the next main-actor turn and never commits another workflow's unsaved changes.
+
 - T-2343: Task creation now rejects a milestone that a peer deleted while display-ID allocation was suspended when the local copy of that milestone has an unsaved edit, reporting `milestoneNotOpen` (`MILESTONE_NOT_OPEN` over MCP) instead of saving a task for a deleted milestone. A peer deletion without a local unsaved edit was already rejected and is unchanged. Milestones inserted but not yet saved stay assignable.
+
 - T-2297: Visual Add Task now reports `PROJECT_NOT_FOUND` instead of `TASK_CREATION_FAILED` when the selected project is deleted while the display ID is being allocated.
 
 - T-2360: Adding a comment to a task that another device or context has already deleted now fails with a task-not-found error instead of reporting success and losing the comment. The task detail view keeps the comment draft, and a status change sent together with the comment is discarded with it. MCP writes already returned `TASK_NOT_FOUND` for a deleted task and are unchanged.

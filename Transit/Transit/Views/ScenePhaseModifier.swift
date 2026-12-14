@@ -45,12 +45,14 @@ struct ScenePhaseModifier: ViewModifier {
             }
             .onChange(of: projectNameFingerprint) {
                 // CloudKit imports may finish after lifecycle hooks. Query observation
-                // supplies a post-sync pass; deferred runs retry on later triggers.
+                // supplies a post-sync pass; deferred runs retry once the blocking
+                // edit saves or rolls back (DeferredNameReconciliationRetrier).
                 _ = try? projectService.reconcileDuplicateNames()
             }
             .onChange(of: milestoneNameFingerprint) {
                 // CloudKit imports may complete after launch/foreground hooks. Query
                 // observation provides the post-sync pass; reconciliation is idempotent.
+                // A pass that defers here is retried by `DeferredNameReconciliationRetrier`.
                 try? milestoneService.reconcileDuplicateNames()
             }
     }

@@ -19,6 +19,9 @@ final class MilestoneService: NSObject {
     private let usedDisplayIDs: UsedDisplayIDs
     private let mutationSave: (ModelContext) throws -> Void
 
+    /// A duplicate-name pass is owed: the last one deferred to unsaved changes (T-2179).
+    private(set) var isNameReconciliationDeferred = false
+
     /// Single-flight guard for `promoteProvisionalMilestones`. Prevents
     /// concurrent promotion runs from overlapping (T-597).
     private var isPromotingMilestones = false
@@ -321,8 +324,20 @@ final class MilestoneService: NSObject {
     /// same names independently. Returns the number of records renamed.
     @discardableResult
     func reconcileDuplicateNames() throws -> Int {
+        // Cleared first: this pass's own save or rollback must find nothing to retry.
+        isNameReconciliationDeferred = false
         try DatabaseMaintenanceGate.shared.requireMutationAvailable(in: modelContext.container)
-        return try MilestoneNameReconciler(modelContext: modelContext).reconcile()
+        let renamed = try MilestoneNameReconciler(modelContext: modelContext).reconcile()
+        // A completed pass leaves the context clean; remaining changes mean it deferred.
+        isNameReconciliationDeferred = modelContext.hasChanges
+        return renamed
+    }
+
+    /// Re-runs a deferred pass; a no-op otherwise. `DeferredNameReconciliationRetrier`
+    /// calls it once the shared context has saved or rolled back (T-2179).
+    func retryDeferredNameReconciliation() {
+        guard isNameReconciliationDeferred else { return }
+        _ = try? reconcileDuplicateNames()
     }
 
     func milestonesForProject(_ project: Project, status: MilestoneStatus? = nil) throws -> [Milestone] {
