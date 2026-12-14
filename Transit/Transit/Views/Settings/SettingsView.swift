@@ -416,7 +416,8 @@ extension SettingsView {
                             }
                             if MCPPortChangeState.showsRetry(
                                 isEnabled: mcpSettings.isEnabled,
-                                startError: mcpServer.startError
+                                startError: mcpServer.startError,
+                                configuredPort: mcpSettings.port
                             ) {
                                 Button("Retry") { retryMCPStart() }
                             }

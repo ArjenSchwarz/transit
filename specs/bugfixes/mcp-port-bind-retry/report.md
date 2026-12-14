@@ -28,10 +28,11 @@ Settings had no action that called `start(port:)` again. Additionally, `MCPPortC
 ## Resolution for the Issue
 
 **Changes made:**
-- `MCPPortChangeCoordinator.swift`: `MCPPortChangeState.showsRetry(isEnabled:startError:)` and `MCPPortChangeCoordinator.retryCommittedPort(_:apply:)`, which clears the duplicate marker, re-enqueues the port and applies it immediately.
-- `SettingsView.swift`: `Button("Retry")` in the Status row next to the error text, shown only while MCP is enabled and `startError` is non-nil.
+- `MCPPortChangeCoordinator.swift`: `MCPPortChangeState.showsRetry(isEnabled:startError:configuredPort:)` and `MCPPortChangeCoordinator.retryCommittedPort(_:apply:)`, which clears the duplicate marker, re-enqueues the port and applies it immediately.
+- `SettingsView.swift`: `Button("Retry")` in the Status row next to the error text, shown only while MCP is enabled, `startError` is non-nil and the configured port is valid.
+- `MCPSettings.swift`: `isValidPort` is now `nonisolated` so the visibility rule can reuse it. Validation itself is unchanged.
 
-**Approach rationale:** Smallest change. Duplicate successful commits remain suppressed (the retry re-records the port as the latest commit). Repeated presses are safe: `start(port:)` joins an identical request, and the error clears at launch so the button hides.
+**Approach rationale:** Smallest change. Duplicate successful commits remain suppressed (the retry re-records the port as the latest commit). Repeated presses are safe: `start(port:)` joins an identical request, and the error clears at launch so the button hides. Retry is hidden for an invalid-port error (`MCPSettings.isValidPort` fails for the configured port), because re-submitting the same value can only fail again. Retry reads `mcpSettings.port`, which the port field updates only on Return or focus loss, so it uses the last committed port rather than text still being typed.
 
 **Alternatives considered:**
 - Feeding bind outcomes back into the coordinator - larger change to the applier contract.
@@ -40,7 +41,7 @@ Settings had no action that called `start(port:)` again. Additionally, `MCPPortC
 ## Regression Test
 
 **Test file:** `Transit/TransitTests/MCPPortChangeCoordinatorTests.swift`
-**Tests:** `retryResubmitsPortAfterFailedCommitButSuccessfulDuplicatesStaySuppressed`, `retryIsOfferedOnlyWhileEnabledWithAStartError`, `startOnSamePortSucceedsAfterOccupantReleasesIt`, `retryThroughCoordinatorStartsListenerOnFreedPort` (live, ephemeral ports).
+**Tests:** `retryResubmitsPortAfterFailedCommitButSuccessfulDuplicatesStaySuppressed`, `retryIsOfferedOnlyWhileEnabledWithAStartError`, `retryIsHiddenWhileConfiguredPortIsInvalid`, `retryIsOfferedForAnyValidConfiguredPort`, `invalidPortErrorDoesNotOfferRetry`, `startOnSamePortSucceedsAfterOccupantReleasesIt`, `retryThroughCoordinatorStartsListenerOnFreedPort` (live, ephemeral ports).
 
 **Run command:** `make test-quick TEST_TARGETS=TransitTests/MCPPortChangeCoordinatorTests` and `.../MCPPortChangeLiveTests`
 
@@ -49,6 +50,7 @@ Settings had no action that called `start(port:)` again. Additionally, `MCPPortC
 | File | Change |
 |------|--------|
 | `Transit/Transit/MCP/MCPPortChangeCoordinator.swift` | Retry decision and retry method |
+| `Transit/Transit/MCP/MCPSettings.swift` | `isValidPort` made `nonisolated` |
 | `Transit/Transit/Views/Settings/SettingsView.swift` | Retry button |
 | `Transit/TransitTests/MCPPortChangeCoordinatorTests.swift` | Tests and socket helpers |
 
