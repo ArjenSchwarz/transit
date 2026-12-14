@@ -36,7 +36,7 @@ Guard on `isSyncEnabled` — no point beating if CloudKit sync is off.
 **File:** `Transit/Transit/TransitApp.swift`
 
 Add a `Task` that loops with `Task.sleep(for: .seconds(60))` while the MCP server is running:
-- Start the loop in the existing `.task { startMCPServerIfEnabled() }` block, after starting the server
+- Start the loop when the MCP listener has bound, and stop it whenever the listener fails, exits or is stopped. `MCPServer.onListeningChange` reports this and `SyncManager.followMCPServer(_:container:)` (called once from `TransitApp.init`) is the only place the heartbeat is started or stopped for the server (T-2006). Call sites such as `startMCPServerIfEnabled` and the Settings toggle do not touch it.
 - Cancel the task when the server stops or the view disappears
 - Gate on `!Self.isUnitTestHost` (already guarded by `startMCPServerIfEnabled`)
 - Gate on `syncManager.isSyncEnabled`

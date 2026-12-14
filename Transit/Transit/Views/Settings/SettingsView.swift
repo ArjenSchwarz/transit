@@ -22,7 +22,6 @@ struct SettingsView: View {
     #if os(macOS)
     @Environment(MCPSettings.self) private var mcpSettings
     @Environment(MCPServer.self) private var mcpServer
-    @Environment(\.modelContext) private var modelContext
     @State private var selectedCategory: SettingsCategory? = .general
     @State private var detailPath = NavigationPath()
     @State private var categoryHistory: [SettingsCategory] = [.general]
@@ -380,11 +379,9 @@ extension SettingsView {
                         .onChange(of: mcpSettings.isEnabled) { _, enabled in
                             if enabled {
                                 scheduleMCP(.start)
-                                syncManager.startHeartbeat(container: modelContext.container)
                             } else {
                                 mcpPortChangeCoordinator.cancelPendingPortChange()
                                 scheduleMCP(.stop)
-                                syncManager.stopHeartbeat()
                             }
                         }
                 }

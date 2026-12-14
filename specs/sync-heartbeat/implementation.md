@@ -39,9 +39,9 @@ The mechanism exploits `NSPersistentCloudKitContainer`'s behavior: any local sav
 
 **Singleton pattern**: `SyncHeartbeat` uses a fixed `id` string (`"sync-heartbeat"`) instead of `@Attribute(.unique)` (which CloudKit doesn't support). The `beat()` method fetches by predicate; if no record exists, it creates one.
 
-**Timer**: A `Task` loop with `Task.sleep(for: .seconds(60))` runs on the main actor (inherited from `SyncManager`'s `@MainActor` isolation). Started when the MCP server starts, cancelled via stored `Task` reference.
+**Timer**: A `Task` loop with `Task.sleep(for: .seconds(60))` runs on the main actor (inherited from `SyncManager`'s `@MainActor` isolation). Started once the MCP listener has bound and stopped when the listener fails, exits or is stopped (`SyncManager.followMCPServer`, T-2006); cancelled via the stored `Task` reference.
 
-**Guards**: The heartbeat only starts if (a) MCP server is enabled, (b) not running in unit test host, and (c) CloudKit sync is enabled.
+**Guards**: The heartbeat only starts if (a) the MCP listener is bound, which requires MCP to be enabled and the app not to be the unit test host, (b) CloudKit sync is active for this launch (`isCloudSyncActive`), and (c) no database replacement is waiting for a relaunch.
 
 ### Trade-offs
 
@@ -66,7 +66,7 @@ The implementation leverages a known `NSPersistentCloudKitContainer` behavior: `
 ### Architecture Impact
 
 - **Schema**: `SyncHeartbeat` is the fifth SwiftData entity. It's registered in both the app schema and test schema. It participates in CloudKit sync (the record appears in the private database on all devices).
-- **Lifecycle**: Tied to MCP server startup via `startMCPServerIfEnabled()`. No explicit stop on MCP disable — the Task is cleaned up on process termination. This is acceptable because the MCP server itself runs for the app's lifetime once started.
+- **Lifecycle**: Follows the MCP listener's actual state (T-2006). `MCPServer.isListening` becomes true when Hummingbird reports the socket bound (`onServerRunning`) and false when the listener exits, fails to bind or is torn down (stop, restart, invalid port). `SyncManager.followMCPServer(_:container:)` turns each change into `startHeartbeat`/`stopHeartbeat`, wired once in `TransitApp.init`. A failed start or a failed port-change restart therefore leaves the heartbeat stopped; a successful port change stops it briefly and restarts it once the new listener binds. The database-replacement path still calls `stopHeartbeat()` directly, and `followMCPServer` will not start the heartbeat again once `DatabaseMaintenanceGate` requires a restart.
 - **No coupling**: The heartbeat doesn't affect any other service. Other services don't know it exists. The `SyncHeartbeat` record is never queried by anything other than `beat()`.
 
 ### Potential Issues
@@ -88,5 +88,5 @@ The implementation leverages a known `NSPersistentCloudKitContainer` behavior: `
 
 ### Not Implemented (by design)
 - No UI for heartbeat status (spec says "invisible to the user")
-- No dedicated unit tests (straightforward fetch-or-create + save; verified via integration)
-- No explicit `stopHeartbeat()` call site (process cleanup handles it)
+- No dedicated unit tests for the fetch-or-create + save itself (verified via integration); the start/stop lifecycle is covered by `MCPHeartbeatLifecycleTests`
+- `stopHeartbeat()` is called when the MCP listener stops or fails and when a database replacement completes; otherwise process cleanup handles it

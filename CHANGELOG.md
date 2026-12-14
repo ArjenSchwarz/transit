@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2006: The sync heartbeat now runs only while the MCP listener is actually bound. An invalid port, a port already in use, or a failed port-change restart no longer leaves it writing to the database every 60 seconds, and it stops if the listener later exits.
+
 - T-2239: Shortcuts task results now show canonical status labels ("In Progress", "Ready for Review") instead of hyphenated "In-Progress" / "Ready-For-Review". Unrecognised synced statuses fall back to a humanised label; raw status values returned as data are unchanged.
 
 - T-2178: MCP `query_milestones` now treats an empty `status` array as no status filter, matching `query_tasks`, instead of returning no milestones. This applies to full queries and `displayId` lookups, with project and search filters, on both the captured read path and the legacy handler.
