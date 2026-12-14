@@ -33,6 +33,12 @@
 
 **Behaviour:** `TaskEditView` shows its existing generic "Could not save task. Please try again." message; the editor file is at the 400-line lint limit so the message was not specialised.
 
+## Scope
+
+- The check runs only when the task moves to a different project. An edit that keeps the task's current project does not revalidate it, so a peer deleting the *current* project is not covered here; that is the existing `.nullify` behaviour, not a reassignment.
+- The check opens a transient `ModelContext` and runs two fetches per project change. That is fine for a user-initiated edit, the only caller. Revisit it before using `changeProject` in a bulk path.
+- Retrying the save cannot succeed until another project is picked, and the generic message does not say so. A specific `projectNotFound` message is a possible follow-up.
+
 ## Regression Test
 
 **Test file:** `Transit/TransitTests/TaskEditProjectResolutionTests.swift`
