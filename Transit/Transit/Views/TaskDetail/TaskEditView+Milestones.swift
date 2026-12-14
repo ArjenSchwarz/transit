@@ -51,4 +51,19 @@ extension TaskEditView {
             .compactMap { $0 }
             .first { $0.id == milestoneID && $0.project?.id == projectID }
     }
+
+    /// The milestone selection after the project picker moves `oldProjectID` -> `newProjectID`.
+    ///
+    /// Any user-originated project change clears the selection, including a return to
+    /// the task's original project: milestones are per-project, so a milestone picked
+    /// under another project must not survive the trip back. `oldProjectID == nil` is
+    /// the initial population of the picker, which keeps the loaded milestone.
+    static func milestoneAfterProjectChange(
+        from oldProjectID: UUID?,
+        to newProjectID: UUID?,
+        current: Milestone?
+    ) -> Milestone? {
+        guard oldProjectID != nil, oldProjectID != newProjectID else { return current }
+        return nil
+    }
 }
