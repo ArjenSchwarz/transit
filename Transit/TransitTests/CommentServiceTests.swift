@@ -314,3 +314,39 @@ struct CommentServiceTests {
         #expect(count == 0)
     }
 }
+
+// MARK: - T-2360 peer-deleted task
+
+extension CommentServiceTests {
+    /// A peer context deletes and commits the task while the live context keeps
+    /// a stale registered object. addComment used to report success while the
+    /// cascade silently removed the comment.
+    @Test func addComment_rejectsTaskDeletedByPeerContext() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = makeTaskForPeerDeletion(in: context)
+        let taskID = task.id
+
+        let peer = ModelContext(testContainer.container)
+        let peerTask = try #require(
+            try peer.fetch(FetchDescriptor<TransitTask>(predicate: #Predicate { $0.id == taskID })).first
+        )
+        peer.delete(peerTask)
+        try peer.save()
+
+        #expect(throws: CommentService.Error.taskNotFound) {
+            try service.addComment(to: task, content: "Lost?", authorName: "Alice", isAgent: false)
+        }
+        #expect(try ModelContext(testContainer.container).fetch(FetchDescriptor<Transit.Comment>()).isEmpty)
+    }
+
+    private func makeTaskForPeerDeletion(in context: ModelContext) -> TransitTask {
+        let project = Project(name: "P", description: "", gitRepo: nil, colorHex: "#FF0000")
+        context.insert(project)
+        let task = TransitTask(name: "Task", type: .feature, project: project, displayID: .permanent(1))
+        context.insert(task)
+        try? context.save()
+        return task
+    }
+}

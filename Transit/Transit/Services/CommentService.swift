@@ -120,6 +120,9 @@ final class CommentService: CommentFetching {
     /// all services share `mainContext`), otherwise falls back to a UUID fetch.
     private func resolveTask(_ task: TransitTask) throws -> TransitTask {
         if let registered = modelContext.registeredModel(for: task.persistentModelID) as TransitTask? {
+            // A registered object may be stale after a peer deleted the task;
+            // saving a comment on it would be cascaded away silently.
+            try CommentTaskValidator.validate(registered, in: modelContext, error: Error.taskNotFound)
             return registered
         }
         let taskID = task.id
