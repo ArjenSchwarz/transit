@@ -30,6 +30,7 @@ The edit-save path had no save-time check of a newly selected milestone's status
 
 **Changes made:**
 - `Transit/Transit/Services/TaskEditMerge.swift` - `TaskEditApplier.apply` runs `TaskCreationMilestoneValidator.validate` before `setMilestone`, only when the milestone field changed and the new value is non-nil. Added `saveFailureMessage(for:)`.
+- The check fails closed: a task with no project throws `MilestoneService.Error.projectRequired` and a task with no model context (deleted and saved elsewhere) throws `TaskService.Error.taskNotFound`. Without the second guard the assignment went ahead unvalidated and put the deleted task back into the context.
 - `Transit/Transit/Views/TaskDetail/TaskEditView.swift` - the save failure alert uses `saveFailureMessage(for:)`.
 
 **Approach rationale:** The creation validator's rules match what the edit path needs (reject pending-deleted, missing, wrong-project and non-open milestones using live and fresh-context state), so it is reused. `MilestoneService.setMilestone` is unchanged, so MCP and App Intent callers are unaffected. An unchanged or cleared milestone never reaches the validator, which keeps T-415 (preserve an already-assigned closed milestone).
@@ -41,9 +42,11 @@ The edit-save path had no save-time check of a newly selected milestone's status
 
 **Test file:** `Transit/TransitTests/TaskEditMilestoneRevalidationTests.swift`
 
-Covers closed by a different context (Done and Abandoned), closed locally, deleted by a different context, open selection still saving, unchanged closed milestone preserved, and clearing a closed milestone.
+`TaskEditMilestoneRevalidationTests` covers closed by a different context (Done and Abandoned), closed locally, deleted by a different context, open selection still saving, unchanged closed milestone preserved, clearing a closed milestone, and a project change combined with a milestone of the new project (accepted) or the old project (rejected).
 
-**Run command:** `make test-quick TEST_TARGETS="TransitTests/TaskEditMilestoneRevalidationTests"`
+`TaskEditMilestoneRejectionTests` covers the rollback of every edited field after a rejection, a task without a project, a task without a model context, and the save failure message.
+
+**Run command:** `make test-quick TEST_TARGETS="TransitTests/TaskEditMilestoneRevalidationTests TransitTests/TaskEditMilestoneRejectionTests"`
 
 ## Related
 

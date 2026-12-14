@@ -234,11 +234,9 @@ struct TaskEditApplier {
         )
 
         if merge.changed(.milestone) {
-            // A newly selected milestone may have closed or been deleted since
-            // it was picked, in the live context or in a peer's commit (T-2128).
             // Clearing (nil) and unchanged assignments never reach this check.
-            if let projectID = task.project?.id, let context = task.modelContext {
-                try TaskCreationMilestoneValidator.validate(milestone, projectID: projectID, in: context)
+            if let milestone {
+                try Self.validateNewSelection(milestone, for: task)
             }
             try milestoneService.setMilestone(milestone, on: task, save: false)
         }
@@ -246,5 +244,15 @@ struct TaskEditApplier {
         if merge.changed(.status), edited.status != task.status {
             try taskService.updateStatus(task: task, to: edited.status, save: false)
         }
+    }
+
+    /// A newly selected milestone may have closed or been deleted since it was
+    /// picked, in the live context or in a peer's commit (T-2128). A task with
+    /// no project or no context cannot be validated, so it is rejected rather
+    /// than assigned unchecked.
+    private static func validateNewSelection(_ milestone: Milestone, for task: TransitTask) throws {
+        guard let context = task.modelContext else { throw TaskService.Error.taskNotFound }
+        guard let projectID = task.project?.id else { throw MilestoneService.Error.projectRequired }
+        try TaskCreationMilestoneValidator.validate(milestone, projectID: projectID, in: context)
     }
 }

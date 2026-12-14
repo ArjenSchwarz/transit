@@ -72,7 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- T-2128: The task editor now revalidates a newly selected milestone at save time against live and freshly committed state, rejecting one that was closed (Done/Abandoned) or deleted after selection with a clear message. An unchanged assigned closed milestone is still preserved.
+- T-2128: The task editor now revalidates a newly selected milestone at save time against live and freshly committed state, rejecting one that was closed (Done/Abandoned) or deleted after selection with a clear message. An unchanged assigned closed milestone is still preserved. A selection that cannot be validated, because the task has no project or was deleted elsewhere, is rejected instead of being assigned unchecked.
 
 - T-2266: The task editor now clears the milestone selection whenever the project changes to one the milestone does not belong to, including a return to the original project, so a milestone picked under another project can no longer cause a project-mismatch save failure. A "Use Updated Values" rebase onto a task a peer moved keeps the milestone that came with the new project.
 
