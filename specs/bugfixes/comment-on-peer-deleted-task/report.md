@@ -53,7 +53,7 @@ The other validator branches are covered in the same suite:
 |---|---|
 | `TaskService.updateStatus` | The transition is applied in memory before the comment. The existing `catch` rolls the context back and rethrows, so no status change is left pending. Covered by `TaskServiceStatusCommentFailureTests.commentOnPeerDeletedTaskDiscardsStatusChange`. |
 | `CommentsSection` (task detail) | Shows "Failed to add comment." and keeps the draft, which is only cleared on success. |
-| MCP `add_comment`, `update_task_status`, `mutate_tasks` | `MCPWriteFailure.from` maps the error to `TASK_NOT_FOUND`; the coordinator deletes inserted models and rolls back, so a status change is not saved without its comment. |
+| MCP `add_comment`, `update_task_status`, `mutate_tasks` | Unchanged by this fix: MCP commits run in a fresh owned `ModelContext` and look the task up there first, so a peer-deleted task already produced `TASK_NOT_FOUND` before the new check is reached. If the check did throw, `MCPWriteFailure.from` maps the error to `TASK_NOT_FOUND` and the coordinator rolls back, so a status change is not saved without its comment. |
 | `AddCommentIntent` | The task lookup that precedes `addComment` already misses the deleted task, so the intent reports `VisualIntentError.taskNotFound`. Covered by `AddCommentIntentTests.performTaskDeletedByPeerContextThrowsTaskNotFound`. |
 | `DisplayIDMaintenanceService` audit comment | The committed-storage probe before the ID write reports a deleted task as a stale ID first. A comment failure after that is returned as a `commentWarning`, as before. |
 
