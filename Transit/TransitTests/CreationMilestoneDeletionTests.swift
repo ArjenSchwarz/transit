@@ -4,9 +4,10 @@ import Testing
 @testable import Transit
 
 /// T-2343 regressions: a milestone deleted by a peer context while task creation
-/// is suspended in display-ID allocation must be rejected before insertion. The
-/// live context still holds a stale registered milestone, so only the fresh
-/// committed view reveals the deletion.
+/// is suspended in display-ID allocation must be rejected before insertion. When
+/// the live milestone has a pending local edit, the live fetch still returns the
+/// stale object, so only the fresh committed view reveals the deletion. Without
+/// a pending edit the live fetch already misses; those cases guard that path.
 @MainActor @Suite(.serialized)
 struct CreationMilestoneDeletionTests {
 
@@ -119,6 +120,20 @@ struct CreationMilestoneDeletionTests {
             name: "Task", description: nil, type: .bug, project: project, milestone: milestone
         )
         #expect(task.milestone?.id == milestone.id)
+    }
+
+    /// A milestone deleted in the live context but not yet saved is rejected by
+    /// the validator itself, independent of the caller's own guard.
+    @Test func validatorRejectsPendingDeletedMilestone() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let (project, milestone) = try makeProjectAndMilestone(in: context)
+        let projectID = project.id
+        context.delete(milestone)
+
+        #expect(throws: TaskService.Error.milestoneNotOpen) {
+            try TaskCreationMilestoneValidator.validate(milestone, projectID: projectID, in: context)
+        }
     }
 
 #if os(macOS)

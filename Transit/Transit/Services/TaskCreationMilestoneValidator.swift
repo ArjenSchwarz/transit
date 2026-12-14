@@ -9,8 +9,11 @@ import SwiftData
 ///
 /// A milestone that is pending-deleted locally, missing from the live context,
 /// or persisted but absent from the committed view (peer deletion) is rejected.
-/// A milestone inserted but not yet saved is exempt from the committed check
-/// because it cannot exist there yet. [T-2343]
+/// The committed miss matters when the live milestone has a pending local edit:
+/// the live fetch then still returns the stale object after a peer deleted the
+/// row. A milestone inserted but not yet saved is exempt from the committed
+/// check because it cannot exist there yet; its live copy is still checked for
+/// project and status. [T-2343]
 enum TaskCreationMilestoneValidator {
     static func validate(
         _ milestone: Milestone?,
@@ -20,6 +23,8 @@ enum TaskCreationMilestoneValidator {
         guard let milestone else { return }
 
         let milestoneID = milestone.id
+        // Checked before fetching: a pending local delete can still be returned
+        // by a fetch until the context is saved.
         if modelContext.deletedModelsArray.contains(where: { ($0 as? Milestone)?.id == milestoneID }) {
             throw TaskService.Error.milestoneNotOpen
         }
