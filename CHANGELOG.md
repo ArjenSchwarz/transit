@@ -76,6 +76,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - T-2081: Task suggestion lists in Shortcuts (task picker and created-task picker) now skip tasks whose project has not synced yet before applying the 10-item limit, so valid older tasks still appear during a partial CloudKit import.
 
+- T-2266: Clear the task editor milestone selection on every project change, including a return to the original project, so a milestone picked under another project can no longer cause a project-mismatch save failure.
+
 - T-2349: Task edit save now rejects reassignment to a project a peer already deleted, instead of writing the task into a deleted project. `TaskService.changeProject` validates the target through the committed-storage check used at creation before changing anything, so the whole edit rolls back. A plain peer deletion triggers it; no unsaved local edit is needed. The editor shows its generic save error.
 
 - T-2179: Duplicate milestone and project name reconciliation that deferred because another workflow had unsaved changes now retries once those changes are saved or rolled back, instead of waiting for an unrelated lifecycle or name-change event. The retry runs on the next main-actor turn and never commits another workflow's unsaved changes.
