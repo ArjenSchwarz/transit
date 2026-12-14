@@ -29,8 +29,10 @@ The edit-save path had no save-time check of a newly selected milestone's status
 ## Resolution for the Issue
 
 **Changes made:**
-- `Transit/Transit/Services/TaskEditMerge.swift` - `TaskEditApplier.apply` runs `TaskCreationMilestoneValidator.validate` before `setMilestone`, only when the milestone field changed and the new value is non-nil. Added `saveFailureMessage(for:)`.
-- The check fails closed: a task with no project throws `MilestoneService.Error.projectRequired` and a task with no model context (deleted and saved elsewhere) throws `TaskService.Error.taskNotFound`. Without the second guard the assignment went ahead unvalidated and put the deleted task back into the context.
+- `Transit/Transit/Services/TaskEditMerge.swift` - `TaskEditApplier.apply` runs `TaskCreationMilestoneValidator.validate` before `setMilestone` when the milestone field changed, the new value is non-nil, and it differs from the milestone the live task already holds. Added `saveFailureMessage(for:)`.
+- "Changed" is relative to the editor's baseline. If another writer on the shared context already assigned the same milestone, the edit writes nothing to the milestone field, so it is neither validated nor written.
+- `apply` now throws `TaskService.Error.taskNotFound` before any mutation when the task has no model context (it was deleted and saved elsewhere while the editor was open). This covers every edit, not only milestone edits, and `saveFailureMessage(for:)` gives it its own message. Before this guard, assigning a milestone to such a task did not fail, and a fetch in the editor context returned the deleted task again.
+- A task without a project was already rejected by `MilestoneService.setMilestone` (`projectRequired`). The new check throws the same error itself; the behaviour is unchanged.
 - `Transit/Transit/Views/TaskDetail/TaskEditView.swift` - the save failure alert uses `saveFailureMessage(for:)`.
 
 **Approach rationale:** The creation validator's rules match what the edit path needs (reject pending-deleted, missing, wrong-project and non-open milestones using live and fresh-context state), so it is reused. `MilestoneService.setMilestone` is unchanged, so MCP and App Intent callers are unaffected. An unchanged or cleared milestone never reaches the validator, which keeps T-415 (preserve an already-assigned closed milestone).
@@ -42,9 +44,9 @@ The edit-save path had no save-time check of a newly selected milestone's status
 
 **Test file:** `Transit/TransitTests/TaskEditMilestoneRevalidationTests.swift`
 
-`TaskEditMilestoneRevalidationTests` covers closed by a different context (Done and Abandoned), closed locally, deleted by a different context, open selection still saving, unchanged closed milestone preserved, clearing a closed milestone, and a project change combined with a milestone of the new project (accepted) or the old project (rejected).
+`TaskEditMilestoneRevalidationTests` covers closed by a different context (Done and Abandoned), closed locally, deleted by a different context, open selection still saving, unchanged closed milestone preserved, clearing a closed milestone, a selection the task already holds (not revalidated), a closed milestone replacing a different one (rejected), and a project change combined with a milestone of the new project (accepted) or the old project (rejected).
 
-`TaskEditMilestoneRejectionTests` covers the rollback of every edited field after a rejection, a task without a project, a task without a model context, and the save failure message.
+`TaskEditMilestoneRejectionTests` covers the rollback of every edited field after a rejection, a deleted task with a name-only edit and with project and milestone changes (rejected, nothing pending or committed), and the save failure messages. `milestoneForTaskWithoutProjectIsRejected` pins behaviour that existed before this fix.
 
 **Run command:** `make test-quick TEST_TARGETS="TransitTests/TaskEditMilestoneRevalidationTests TransitTests/TaskEditMilestoneRejectionTests"`
 
