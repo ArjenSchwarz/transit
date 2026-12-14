@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// A field of a task that `TaskEditView` can edit.
 ///
@@ -183,6 +184,17 @@ struct TaskEditApplier {
         }
     }
 
+    /// Message for a failed save. A rejected milestone is actionable, so it is
+    /// named; every other failure keeps the generic retry text.
+    static func saveFailureMessage(for error: Swift.Error) -> String {
+        switch error {
+        case TaskService.Error.milestoneNotOpen, TaskService.Error.milestoneProjectMismatch:
+            "The selected milestone is no longer available. Choose another milestone and save again."
+        default:
+            "Could not save task. Please try again."
+        }
+    }
+
     let taskService: TaskService
     let milestoneService: MilestoneService
 
@@ -222,6 +234,12 @@ struct TaskEditApplier {
         )
 
         if merge.changed(.milestone) {
+            // A newly selected milestone may have closed or been deleted since
+            // it was picked, in the live context or in a peer's commit (T-2128).
+            // Clearing (nil) and unchanged assignments never reach this check.
+            if let projectID = task.project?.id, let context = task.modelContext {
+                try TaskCreationMilestoneValidator.validate(milestone, projectID: projectID, in: context)
+            }
             try milestoneService.setMilestone(milestone, on: task, save: false)
         }
 
