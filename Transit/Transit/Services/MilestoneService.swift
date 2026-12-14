@@ -199,9 +199,6 @@ final class MilestoneService: NSObject {
     func promoteProvisionalMilestones(
         save: (ModelContext) throws -> Void = { try $0.save() }
     ) async {
-        // Mirrors `DisplayIDAllocator.promoteProvisionalTasks`: with the live container
-        // not CloudKit-backed there is nothing to promote to (T-1797).
-        guard displayIDAllocator.isCloudSyncActive else { return }
         guard !isPromotingMilestones else { return }
         isPromotingMilestones = true
         defer { isPromotingMilestones = false }
@@ -216,6 +213,10 @@ final class MilestoneService: NSObject {
             // with an unreadable or unsavable store and mask the maintenance failure.
             return
         }
+
+        // Name repair is purely local, but display-ID promotion needs the counter: with the
+        // live container not CloudKit-backed there is nothing to promote to (T-1797, T-2068).
+        guard displayIDAllocator.isCloudSyncActive else { return }
 
         let descriptor = FetchDescriptor<Milestone>(
             predicate: #Predicate { $0.permanentDisplayId == nil },
