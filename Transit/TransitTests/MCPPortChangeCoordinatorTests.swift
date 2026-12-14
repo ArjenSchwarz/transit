@@ -34,6 +34,55 @@ struct MCPPortChangeCoordinatorTests {
         #expect(state.takePendingPort() == nil)
     }
 
+    @Test func retryIsOfferedOnlyWhileEnabledWithAStartError() {
+        let port = 3150
+        #expect(MCPPortChangeState.showsRetry(isEnabled: true, startError: "Could not start", configuredPort: port))
+        #expect(!MCPPortChangeState.showsRetry(isEnabled: true, startError: nil, configuredPort: port))
+        #expect(!MCPPortChangeState.showsRetry(isEnabled: false, startError: "Could not start", configuredPort: port))
+        #expect(!MCPPortChangeState.showsRetry(isEnabled: false, startError: nil, configuredPort: port))
+    }
+
+    /// Retrying an invalid port can only fail again, so the button is hidden
+    /// until the configured port is one the server could bind.
+    @Test func retryIsHiddenWhileConfiguredPortIsInvalid() {
+        for port in [0, -1, 65536, 70000] {
+            #expect(
+                !MCPPortChangeState.showsRetry(isEnabled: true, startError: "Port is invalid", configuredPort: port),
+                "Retry offered for invalid port \(port)"
+            )
+        }
+    }
+
+    @Test func retryIsOfferedForAnyValidConfiguredPort() {
+        for port in [1, 3150, 65535] {
+            #expect(
+                MCPPortChangeState.showsRetry(isEnabled: true, startError: "Could not start", configuredPort: port),
+                "Retry hidden for valid port \(port)"
+            )
+        }
+    }
+
+    @Test func retryResubmitsPortAfterFailedCommitButSuccessfulDuplicatesStaySuppressed() async {
+        let coordinator = MCPPortChangeCoordinator(debounce: .seconds(60))
+        var applied: [Int] = []
+        let apply: MCPPortChangeCoordinator.PortChangeApplier = { applied.append($0) }
+
+        coordinator.enqueueCommittedPort(3150, isEnabled: true, apply: apply)
+        await coordinator.flushPendingPortChange()
+        // The bind failure is invisible to the coordinator; re-committing is swallowed.
+        coordinator.enqueueCommittedPort(3150, isEnabled: true, apply: apply)
+        await coordinator.flushPendingPortChange()
+        #expect(applied == [3150])
+
+        await coordinator.retryCommittedPort(3150, apply: apply)
+        #expect(applied == [3150, 3150])
+
+        // After a retry the value is again the latest commit: duplicates stay suppressed.
+        coordinator.enqueueCommittedPort(3150, isEnabled: true, apply: apply)
+        await coordinator.flushPendingPortChange()
+        #expect(applied == [3150, 3150])
+    }
+
     @Test func setupCommandUsesActiveListenerPortUntilReplacementIsLive() {
         #expect(
             MCPPortChangeState.setupCommandPort(
@@ -58,6 +107,82 @@ struct MCPPortChangeCoordinatorTests {
 
 @MainActor @Suite(.serialized)
 struct MCPPortChangeLiveTests {
+
+    /// Server level: a failed bind on the configured port recovers with the
+    /// same `start(port:)` call once the port is free. This already worked.
+    @Test func startOnSamePortSucceedsAfterOccupantReleasesIt() async throws {
+        let env = try MCPTestHelpers.makeEnv()
+        let server = MCPServer(toolHandler: env.handler)
+        let port = try MCPPortChangeLoopbackTestSupport.availablePort()
+        let blocker = try MCPPortChangeLoopbackTestSupport.occupy(port: port)
+        var blockerOpen = true
+        defer { if blockerOpen { close(blocker) } }
+
+        await server.start(port: port)
+        try #require(
+            await MCPPortChangeLoopbackTestSupport.waitUntil { server.startError != nil },
+            "Bind failure was not reported"
+        )
+        #expect(!server.isListening)
+
+        close(blocker)
+        blockerOpen = false
+        await server.start(port: port)
+        #expect(
+            await MCPPortChangeLoopbackTestSupport.waitUntil { server.isListening },
+            "Retry on the same port did not start the listener: \(server.startError ?? "no error")"
+        )
+        #expect(server.startError == nil)
+        await server.stop()
+    }
+
+    @Test func retryThroughCoordinatorStartsListenerOnFreedPort() async throws {
+        let env = try MCPTestHelpers.makeEnv()
+        let server = MCPServer(toolHandler: env.handler)
+        let coordinator = MCPPortChangeCoordinator(debounce: .seconds(60))
+        let port = try MCPPortChangeLoopbackTestSupport.availablePort()
+        let blocker = try MCPPortChangeLoopbackTestSupport.occupy(port: port)
+        var blockerOpen = true
+        defer { if blockerOpen { close(blocker) } }
+        let apply: MCPPortChangeCoordinator.PortChangeApplier = { await server.start(port: $0) }
+
+        coordinator.enqueueCommittedPort(port, isEnabled: true, apply: apply)
+        await coordinator.flushPendingPortChange()
+        try #require(
+            await MCPPortChangeLoopbackTestSupport.waitUntil { server.startError != nil },
+            "Bind failure was not reported"
+        )
+        #expect(MCPPortChangeState.showsRetry(isEnabled: true, startError: server.startError, configuredPort: port))
+
+        close(blocker)
+        blockerOpen = false
+        await coordinator.retryCommittedPort(port, apply: apply)
+        #expect(
+            await MCPPortChangeLoopbackTestSupport.waitUntil { server.isListening },
+            "Retry did not start the listener: \(server.startError ?? "no error")"
+        )
+        #expect(server.activePort == port)
+        #expect(!MCPPortChangeState.showsRetry(isEnabled: true, startError: server.startError, configuredPort: port))
+        await server.stop()
+    }
+
+    /// The server rejects an invalid port without binding; that error must
+    /// not offer Retry, because the same value would be rejected again.
+    @Test func invalidPortErrorDoesNotOfferRetry() async throws {
+        let env = try MCPTestHelpers.makeEnv()
+        let server = MCPServer(toolHandler: env.handler)
+        let invalidPort = MCPSettings.validPortRange.upperBound + 1
+
+        await server.start(port: invalidPort)
+        #expect(server.startError != nil)
+        #expect(!server.isListening)
+        #expect(
+            !MCPPortChangeState.showsRetry(
+                isEnabled: true, startError: server.startError, configuredPort: invalidPort
+            )
+        )
+        await server.stop()
+    }
 
     @Test func focusLossPortCommitReplacesLiveListenerWithoutSubmit() async throws {
         let env = try MCPTestHelpers.makeEnv()
@@ -109,6 +234,32 @@ private enum MCPPortChangeLoopbackTestSupport {
             try? await Task.sleep(for: .milliseconds(20))
         }
         return false
+    }
+
+    @MainActor static func waitUntil(
+        timeout: Duration = .seconds(3),
+        _ condition: @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    /// Holds `port` with a listening socket so a server bind must fail.
+    static func occupy(port: Int) throws -> Int32 {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { throw MCPPortChangeLoopbackTestError.socketCreationFailed(errno) }
+        var address = loopbackAddress(port: port)
+        guard withSocketAddress(&address, { bind(descriptor, $0, $1) }) == 0,
+              listen(descriptor, 1) == 0 else {
+            let code = errno
+            close(descriptor)
+            throw MCPPortChangeLoopbackTestError.bindFailed(code)
+        }
+        return descriptor
     }
 
     static func canConnect(to port: Int) -> Bool {

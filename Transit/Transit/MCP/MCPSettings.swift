@@ -30,7 +30,9 @@ final class MCPSettings {
     nonisolated static let validPortRange = 1...65535
 
     /// Whether a value is a usable TCP port for binding the MCP server.
-    static func isValidPort(_ value: Int) -> Bool {
+    /// `nonisolated` so nonisolated callers such as `MCPPortChangeState` can
+    /// use it; it only reads the constant range.
+    nonisolated static func isValidPort(_ value: Int) -> Bool {
         validPortRange.contains(value)
     }
 

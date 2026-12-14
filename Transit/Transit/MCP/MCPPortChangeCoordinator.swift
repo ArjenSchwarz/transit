@@ -30,6 +30,14 @@ nonisolated struct MCPPortChangeState: Equatable {
         lastEnqueuedPort = nil
     }
 
+    /// The Status row offers Retry only while MCP is enabled, the last start
+    /// attempt left an error behind, and the configured port could bind at
+    /// all. An invalid port fails the same way every time, so Retry would be a
+    /// dead end; the user has to change the port instead.
+    static func showsRetry(isEnabled: Bool, startError: String?, configuredPort: Int) -> Bool {
+        isEnabled && startError != nil && MCPSettings.isValidPort(configuredPort)
+    }
+
     /// Connection instructions must only advertise the listener currently
     /// owned by the server, never a persisted port awaiting reconciliation.
     static func setupCommandPort(isEnabled: Bool, activeListenerPort: Int?) -> Int? {
@@ -78,6 +86,23 @@ final class MCPPortChangeCoordinator {
             guard !Task.isCancelled else { return }
             await self?.applyPendingPortChange()
         }
+    }
+
+    /// Re-applies the configured port after a failed bind. The failure arrives
+    /// through `MCPServer.startError`, not the applier, so the duplicate marker
+    /// for that value is cleared here and the port is submitted again. Later
+    /// duplicate commits of the same value stay suppressed.
+    func retryCommittedPort(
+        _ port: Int,
+        apply: @escaping PortChangeApplier
+    ) async {
+        debounceTask?.cancel()
+        debounceTask = nil
+        self.apply = apply
+        state.cancelPendingPort()
+        // Always true here: the duplicate marker was just cleared.
+        _ = state.enqueueCommittedPort(port, isEnabled: true)
+        await applyPendingPortChange()
     }
 
     /// Flushes the final committed value as Settings disappears so closing the

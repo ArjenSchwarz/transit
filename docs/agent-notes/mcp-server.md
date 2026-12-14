@@ -1,5 +1,9 @@
 # MCP Server (macOS only)
 
+## Settings port errors and Retry (T-2203)
+
+A failed bind is reported only through `MCPServer.startError` (the `MCPPortChangeCoordinator` applier returns `Void`). `MCPServer.start(port:)` on the same port after a failure relaunches the listener (the failed `activeServer` is nil, so reconcile launches again). Settings shows a `Retry` button beside the red error while MCP is enabled, `startError != nil` and the configured port passes `MCPSettings.isValidPort` (`MCPPortChangeState.showsRetry`); an invalid-port error gets no Retry because the same value would be rejected again. The port field (`TextField(value:format:)`) writes `mcpSettings.port` only on Return or focus loss, so Retry always uses the last committed port, never half-typed text; it calls `MCPPortChangeCoordinator.retryCommittedPort`, which clears the coordinator's duplicate marker, re-enqueues the port and applies it immediately. Duplicate successful commits stay suppressed. Automatic triggers are still only the enable toggle and `.onChange(of: port)`.
+
 ## Overview
 
 Embedded MCP server in the Transit macOS app using Hummingbird HTTP server. Exposes task management tools to Claude Code and other MCP clients via Streamable HTTP transport (`POST /mcp`). Server, transport and MCP wire/provider adapters are behind `#if os(macOS)` guards. The Foundation read lifecycle is cross-platform; native consolidation history shares the app-owned read coordinator on macOS, iPhone and iPad.

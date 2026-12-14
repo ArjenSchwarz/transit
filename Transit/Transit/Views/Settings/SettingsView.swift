@@ -368,6 +368,17 @@ extension SettingsView {
         }
     }
 
+    /// Retries the configured port after a failed start, e.g. once the
+    /// process holding it has exited. Persisted settings are left untouched.
+    fileprivate func retryMCPStart() {
+        let port = mcpSettings.port
+        Task { @MainActor in
+            await mcpPortChangeCoordinator.retryCommittedPort(port) { port in
+                await mcpServer.start(port: port)
+            }
+        }
+    }
+
     fileprivate var macOSMCPSection: some View {
         @Bindable var settings = mcpSettings
         return LiquidGlassSection {
@@ -402,6 +413,13 @@ extension SettingsView {
                                     .font(.caption)
                                     .foregroundStyle(.red)
                                     .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if MCPPortChangeState.showsRetry(
+                                isEnabled: mcpSettings.isEnabled,
+                                startError: mcpServer.startError,
+                                configuredPort: mcpSettings.port
+                            ) {
+                                Button("Retry") { retryMCPStart() }
                             }
                         }
                     }
