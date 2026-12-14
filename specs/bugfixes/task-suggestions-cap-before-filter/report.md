@@ -10,7 +10,7 @@
 **Reproduction steps:**
 1. Create 12 tasks, with the 4 newest having no project and 8 older ones valid.
 2. Call either `suggestedEntities`.
-3. Before the fix, 4 results came back (or none if the 10 newest were all invalid) instead of the 8 valid tasks.
+3. Before the fix, 6 results came back (or none if the 10 newest were all invalid) instead of the 8 valid tasks.
 
 **Impact:** During a partial CloudKit import, the Shortcuts task pickers could show a short or empty list although valid tasks existed.
 
