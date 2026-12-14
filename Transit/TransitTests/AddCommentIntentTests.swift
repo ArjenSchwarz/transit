@@ -84,6 +84,36 @@ struct AddCommentIntentTests {
         }
     }
 
+    /// T-2360: a task deleted by a peer context is reported as not found, in the
+    /// same shape as a missing identifier, and no comment is saved.
+    @Test func performTaskDeletedByPeerContextThrowsTaskNotFound() async throws {
+        let svc = try makeServices()
+        let task = try await makeTask(svc: svc)
+        let taskID = task.id
+        let displayID = try #require(task.permanentDisplayId)
+
+        let peer = ModelContext(svc.context.container)
+        let peerTask = try #require(
+            try peer.fetch(FetchDescriptor<TransitTask>(predicate: #Predicate { $0.id == taskID })).first
+        )
+        peer.delete(peerTask)
+        try peer.save()
+
+        #expect {
+            try AddCommentIntent.execute(
+                taskIdentifier: "\(displayID)",
+                commentText: "Test comment",
+                authorName: "TestBot",
+                isAgent: true,
+                services: intentServices(svc)
+            )
+        } throws: { error in
+            guard let error = error as? VisualIntentError, case .taskNotFound = error else { return false }
+            return error.code == "TASK_NOT_FOUND"
+        }
+        #expect(try ModelContext(svc.context.container).fetch(FetchDescriptor<Transit.Comment>()).isEmpty)
+    }
+
     // MARK: - Empty Content
 
     @Test func performEmptyContentThrowsError() async throws {

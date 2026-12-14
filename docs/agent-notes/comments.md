@@ -15,7 +15,7 @@ Fields: `id` (UUID), `content` (String), `authorName` (String), `isAgent` (Bool)
 - `deleteComments(_:)` — batch delete. Deletes all comments before saving once. Used by iOS `onDelete` to avoid array-mutation issues when multiple offsets are provided.
 - `fetchComments(for taskID:)` — queries from Comment side (predicate on `task?.id`), sorted by creationDate ascending.
 - `commentCount(for taskID:)` — uses `fetchCount` for efficiency.
-- `resolveTask(_:)` (private) — re-fetches a task in the service's context by UUID. Fast path via `registeredModel(for:)` when already in context.
+- `resolveTask(_:)` (private) — re-fetches a task in the service's context by UUID. Fast path via `registeredModel(for:)` when already in context; that path runs `CommentTaskValidator` because a registered object can be stale after a peer context deleted the task, and a comment saved on it is cascaded away without an error (T-2360). The validator rejects pending deletes, accepts pending inserts, and otherwise requires the task in a fresh context. The check and the save are not atomic.
 - Error cases: `.emptyContent`, `.emptyAuthorName`, `.commentNotFound`, `.taskNotFound`.
 
 ### Cross-context gotcha (T-73)

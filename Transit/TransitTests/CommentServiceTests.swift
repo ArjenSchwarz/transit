@@ -314,3 +314,82 @@ struct CommentServiceTests {
         #expect(count == 0)
     }
 }
+
+// MARK: - T-2360 peer-deleted task
+
+extension CommentServiceTests {
+    /// A peer context deletes and commits the task while the live context keeps
+    /// a stale registered object. addComment used to report success while the
+    /// cascade silently removed the comment.
+    @Test func addComment_rejectsTaskDeletedByPeerContext() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = try makeSavedTask(in: context)
+        let taskID = task.id
+
+        let peer = ModelContext(testContainer.container)
+        let peerTask = try #require(
+            try peer.fetch(FetchDescriptor<TransitTask>(predicate: #Predicate { $0.id == taskID })).first
+        )
+        peer.delete(peerTask)
+        try peer.save()
+
+        #expect(throws: CommentService.Error.taskNotFound) {
+            try service.addComment(to: task, content: "Lost?", authorName: "Alice", isAgent: false)
+        }
+        #expect(try ModelContext(testContainer.container).fetch(FetchDescriptor<Transit.Comment>()).isEmpty)
+    }
+
+    /// A delete pending in the live context is honoured before it is saved.
+    @Test func addComment_rejectsTaskPendingDeletionInLiveContext() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = try makeSavedTask(in: context)
+
+        context.delete(task)
+
+        #expect(throws: CommentService.Error.taskNotFound) {
+            try service.addComment(to: task, content: "Lost?", authorName: "Alice", isAgent: false, save: nil)
+        }
+        #expect(context.insertedModelsArray.isEmpty)
+    }
+
+    /// An unsaved task is absent from committed storage but stays commentable,
+    /// so a task and its first comment can be saved together.
+    @Test func addComment_acceptsTaskInsertedButNotYetSaved() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = makeTask(in: context)
+        let taskID = task.id
+        #expect(try ModelContext(testContainer.container).fetch(FetchDescriptor<TransitTask>()).isEmpty)
+
+        try service.addComment(to: task, content: "Kept", authorName: "Alice", isAgent: false, save: nil)
+        try context.save()
+
+        let saved = try ModelContext(testContainer.container).fetch(CommentService.descriptor(for: taskID))
+        #expect(saved.map(\.content) == ["Kept"])
+    }
+
+    /// The committed-storage check must not reject a saved, registered task.
+    @Test func addComment_acceptsCommittedRegisteredTask() throws {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let service = CommentService(modelContext: context)
+        let task = try makeSavedTask(in: context)
+        let taskID = task.id
+
+        try service.addComment(to: task, content: "Kept", authorName: "Alice", isAgent: false)
+
+        let saved = try ModelContext(testContainer.container).fetch(CommentService.descriptor(for: taskID))
+        #expect(saved.map(\.content) == ["Kept"])
+    }
+
+    private func makeSavedTask(in context: ModelContext) throws -> TransitTask {
+        let task = makeTask(in: context)
+        try context.save()
+        return task
+    }
+}
