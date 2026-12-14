@@ -27,12 +27,18 @@ The 10-item cap was applied before the validity filter (`prefix(10)` then `try?`
 
 ## Resolution for the Issue
 
-Both queries now walk the sorted tasks, convert each, and stop once 10 valid entities are collected. The fetch API is unchanged, so conversion work stays bounded to the tasks inspected.
+Both queries now walk the sorted tasks, convert each, and stop once 10 valid entities are collected. The walk lives in one shared helper, `Sequence.compactMapPrefix(_:_:)`, so the two queries cannot drift apart. The fetch API is unchanged. Conversion stops at the 10th valid task; when fewer than 10 tasks are valid, every fetched task is converted, which is cheap next to the fetch that already loads them all.
 
 **Files changed:**
+- `Transit/Transit/Extensions/Sequence+CompactMapPrefix.swift` (new)
 - `Transit/Transit/Intents/Shared/Entities/TaskEntityQuery.swift`
 - `Transit/Transit/Intents/Shared/Results/TaskCreationResult.swift`
 
 ## Regression Test
 
-`suggestedEntitiesSkipsNewestTasksMissingProjectBeforeCapping` in `TaskEntityQueryTests` and `TaskCreationResultTests`.
+In both `TaskEntityQueryTests` and `TaskCreationResultTests`:
+- `suggestedEntitiesSkipsNewestTasksMissingProjectBeforeCapping` — the reported case.
+- `suggestedEntitiesCapsAtTenAfterSkippingTasksMissingProject` — the cap still applies when skipped tasks are mixed in.
+- `suggestedEntitiesIsEmptyWhenEveryTaskIsMissingProject` — no valid task gives an empty list.
+
+The cap tests for stores without invalid tasks (`suggestedEntitiesReturnsMostRecentTen`, `suggestedEntitiesReturnsNewestTen`) assert the full ordered list, so the unchanged ordering is covered.

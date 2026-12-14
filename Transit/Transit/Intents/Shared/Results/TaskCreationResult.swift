@@ -110,16 +110,8 @@ struct TaskCreationResultQuery: EntityQuery {
             return []
         }
 
-        let sorted = tasks.sorted { $0.creationDate > $1.creationDate }
-        var results: [TaskCreationResult] = []
-        results.reserveCapacity(min(sorted.count, 10))
         // Stop at 10 valid results so tasks missing their project do not use up suggestion slots.
-        for task in sorted {
-            if let result = try? TaskCreationResult.from(task) {
-                results.append(result)
-                if results.count == 10 { break }
-            }
-        }
-        return results
+        let sorted = tasks.sorted { $0.creationDate > $1.creationDate }
+        return sorted.compactMapPrefix(10) { try? TaskCreationResult.from($0) }
     }
 }
