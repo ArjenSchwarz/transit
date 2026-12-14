@@ -21,13 +21,14 @@ struct MCPHeartbeatLifecycleTests {
         let env: MCPTestEnv
     }
 
-    private func makeRig() throws -> Rig {
+    /// A private gate by default, so no test touches `DatabaseMaintenanceGate.shared`.
+    private func makeRig(maintenance: DatabaseMaintenanceGate = DatabaseMaintenanceGate()) throws -> Rig {
         let env = try MCPTestHelpers.makeEnv()
         let store = try TestModelContainer()
         let sync = SyncManager()
         sync.recordActiveCloudSync(true)
         let server = MCPServer(toolHandler: env.handler)
-        sync.followMCPServer(server, container: store.container)
+        sync.followMCPServer(server, container: store.container, maintenance: maintenance)
         return Rig(server: server, sync: sync, store: store, env: env)
     }
 
@@ -103,6 +104,27 @@ struct MCPHeartbeatLifecycleTests {
 
         try await rig.server.start(port: freePort())
         #expect(await waitUntil { rig.server.isListening && rig.sync.isHeartbeatRunning })
+        await rig.server.stop()
+    }
+
+    /// Database replacement stops the heartbeat directly while the listener
+    /// shuts down asynchronously. A listener that binds after that point (a
+    /// pending port change) must not restart it against the replaced store.
+    @Test func listenerBoundAfterDatabaseReplacementLeavesHeartbeatStopped() async throws {
+        let gate = DatabaseMaintenanceGate()
+        let rig = try makeRig(maintenance: gate)
+        defer { rig.sync.stopHeartbeat() }
+        let sync = rig.sync
+        gate.install(container: rig.store.container, prepare: { [] }, finish: { sync.stopHeartbeat() })
+        try await rig.server.start(port: freePort())
+        try #require(await waitUntil { rig.sync.isHeartbeatRunning })
+
+        try gate.didReplace(rig.store.container, availability: PersistenceAvailability())
+        #expect(!rig.sync.isHeartbeatRunning)
+
+        try await rig.server.start(port: freePort())
+        try #require(await waitUntil { rig.server.isListening }, "Replacement listener did not bind")
+        #expect(!rig.sync.isHeartbeatRunning)
         await rig.server.stop()
     }
 

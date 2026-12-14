@@ -190,6 +190,9 @@ extension MCPServer {
     }
 
     /// Ignore a bind report from a listener replaced by a newer generation.
+    /// `launchServer` assigns `activeServer` before it returns and the report
+    /// hops to the main actor, so a current-generation bind always finds it
+    /// set; it is nil here only when that listener has already exited.
     func listenerDidBind(generation: Int) {
         guard serverGeneration == generation, activeServer != nil else { return }
         setListening(true)

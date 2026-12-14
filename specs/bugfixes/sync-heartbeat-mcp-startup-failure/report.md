@@ -30,7 +30,7 @@ The heartbeat lifecycle was driven by request-time call sites instead of the lis
 
 ## Resolution for the Issue
 
-`MCPServer` gains `isListening` and `onListeningChange`. It becomes true from Hummingbird's `onServerRunning` (generation-fenced) and false on listener exit or teardown. `SyncManager.followMCPServer` maps this to `startHeartbeat`/`stopHeartbeat`, wired once in `TransitApp.init`. The two call sites no longer start or stop the heartbeat. The backup-maintenance `stopHeartbeat()` is unchanged.
+`MCPServer` gains `isListening` and `onListeningChange`. It becomes true from Hummingbird's `onServerRunning` (generation-fenced) and false on listener exit or teardown. `SyncManager.followMCPServer` maps this to `startHeartbeat`/`stopHeartbeat`, wired once in `TransitApp.init`. The two call sites no longer start or stop the heartbeat. The backup-maintenance `stopHeartbeat()` is unchanged; because the server stops asynchronously there, `followMCPServer` also refuses to start the heartbeat once `DatabaseMaintenanceGate` requires a restart, so a listener that binds after a database replacement cannot bring it back.
 
 Not changed: retry behaviour, port-change behaviour (T-2203), heartbeat interval and contents.
 
