@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2349: Task edit save now rejects reassignment to a project a peer already deleted, instead of writing the task into a deleted project. `TaskService.changeProject` validates the target through the committed-storage check used at creation before changing anything, so the whole edit rolls back. A plain peer deletion triggers it; no unsaved local edit is needed. The editor shows its generic save error.
+
 - T-2179: Duplicate milestone and project name reconciliation that deferred because another workflow had unsaved changes now retries once those changes are saved or rolled back, instead of waiting for an unrelated lifecycle or name-change event. The retry runs on the next main-actor turn and never commits another workflow's unsaved changes.
 
 - T-2343: Task creation now rejects a milestone that a peer deleted while display-ID allocation was suspended when the local copy of that milestone has an unsaved edit, reporting `milestoneNotOpen` (`MILESTONE_NOT_OPEN` over MCP) instead of saving a task for a deleted milestone. A peer deletion without a local unsaved edit was already rejected and is unchanged. Milestones inserted but not yet saved stay assignable.
