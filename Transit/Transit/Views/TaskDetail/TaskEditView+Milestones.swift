@@ -52,18 +52,21 @@ extension TaskEditView {
             .first { $0.id == milestoneID && $0.project?.id == projectID }
     }
 
-    /// The milestone selection after the project picker moves `oldProjectID` -> `newProjectID`.
+    /// The milestone selection after the selected project moves `oldProjectID` -> `newProjectID`.
     ///
-    /// Any user-originated project change clears the selection, including a return to
-    /// the task's original project: milestones are per-project, so a milestone picked
-    /// under another project must not survive the trip back. `oldProjectID == nil` is
-    /// the initial population of the picker, which keeps the loaded milestone.
+    /// Milestones are per-project, so the selection is cleared unless it already
+    /// belongs to the new project. A picker change never satisfies that, including a
+    /// return to the task's original project with a milestone picked elsewhere. A
+    /// "Use Updated Values" rebase does: it sets the project and a matching milestone
+    /// together, and clearing that pair would make the next save unset a milestone
+    /// the user never touched. `oldProjectID == nil` is the initial population of the
+    /// picker, which keeps the loaded milestone.
     static func milestoneAfterProjectChange(
         from oldProjectID: UUID?,
         to newProjectID: UUID?,
         current: Milestone?
     ) -> Milestone? {
         guard oldProjectID != nil, oldProjectID != newProjectID else { return current }
-        return nil
+        return current?.project?.id == newProjectID ? current : nil
     }
 }

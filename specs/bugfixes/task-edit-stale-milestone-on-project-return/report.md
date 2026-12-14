@@ -21,21 +21,23 @@ In the task editor, switching project A -> B, picking a B milestone, then switch
 
 ## Discovered Root Cause
 
-The clear condition compared the new project with the task's original project instead of with the previous picker value.
+The clear condition compared the new project with the task's original project instead of checking whether the selected milestone belongs to the new project.
 
 **Defect type:** Incorrect guard condition.
 
 ## Resolution for the Issue
 
 **Changes made:**
-- `Transit/Transit/Views/TaskDetail/TaskEditView+Milestones.swift` - new `milestoneAfterProjectChange(from:to:current:)`: clears on any change from a non-nil project (nil -> project is the initial picker population and keeps the loaded milestone).
+- `Transit/Transit/Views/TaskDetail/TaskEditView+Milestones.swift` - new `milestoneAfterProjectChange(from:to:current:)`: on a change from a non-nil project it keeps the milestone only when it already belongs to the new project, and clears it otherwise (nil -> project is the initial picker population and keeps the loaded milestone).
 - `Transit/Transit/Views/TaskDetail/TaskEditView.swift` - both handlers call it.
+
+**Why not clear on every change:** `adoptLiveValues` ("Use Updated Values") sets `selectedProjectID` and a matching `selectedMilestone` together, and the project `onChange` runs afterwards. When a peer moved the task and gave it a milestone in the new project, an unconditional clear wiped that milestone while the baseline still recorded it, so the next save unset it as if the user had. The old guard skipped this case because the rebased project equals the live `task.project`. `loadTask` (old value `nil`) and the two pickers are the only other writers of `selectedProjectID`; the project-selection recovery view only reads it.
 - `Transit/TransitTests/TaskEditViewMilestoneTests.swift` - regression tests.
 
 ## Regression Test
 
 **Test file:** `Transit/TransitTests/TaskEditViewMilestoneTests.swift`
-**Test name:** `returningToOriginalProjectClearsMilestoneSelectedUnderOtherProject`
+**Test names:** `returningToOriginalProjectClearsMilestoneSelectedUnderOtherProject`, `rebaseOntoPeerMovedProjectKeepsThePeerMilestone`
 **Run command:** `make test-quick TEST_TARGETS=TransitTests/TaskEditViewMilestoneTests`
 
 ## Affected Files
