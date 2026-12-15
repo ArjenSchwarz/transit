@@ -57,7 +57,7 @@ Step-by-step replay against Transit's models: reading `project.tasks` alone rele
 - `Transit/Transit/MCP/Reads/MCPReadCaptureBuilder.swift` - `fetchEntities` builds the membership once per capture; `projectValue` and `milestoneValue` take their lists from it. The to-many side is read only when the corresponding rows were not fetched.
 - `Transit/Transit/MCP/Writes/MCPRecordSnapshot.swift` - `milestone(_:taskCount:)` accepts a task count so the capture does not have to read `milestone.tasks`.
 
-**Approach rationale:** The saved relationship is the same fact from either side, so deriving the lists from the fetched rows changes no output and removes the two-sided access. It is the smallest change, adds no work to a read, and does not depend on undocumented behaviour.
+**Approach rationale:** The saved relationship is the same fact from either side, so deriving the lists from the fetched rows changes no membership or count and removes the two-sided access. The lists are now in fetch order instead of relationship order; neither order is defined, and the only place it shows is the task list of a single-milestone read. The grouping is complete only because a capture fetches every task and milestone, which a scoped fetch must take into account. It is the smallest change, adds no work to a read, and does not depend on undocumented behaviour.
 
 **Alternatives considered:**
 - Re-fetch tasks, milestones and projects at the end of each capture - also releases the context, but made captures about 20% slower in the probe and relies on a side effect of `fetch`.

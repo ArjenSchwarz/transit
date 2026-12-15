@@ -11,6 +11,11 @@ import SwiftData
 /// the lists are grouped from their `project` / `milestone`. When they were
 /// not, the to-many side is read instead, which is safe because nothing then
 /// walks those rows' to-one side.
+///
+/// The grouped lists are complete only because a capture fetches every saved
+/// task and milestone. A capture that fetches a subset must not build its
+/// lists this way: tasks outside the subset would silently drop out.
+/// List order is the fetch order; callers must not rely on it.
 @MainActor
 struct MCPReadMembership {
     typealias Key = (any PersistentModel) throws -> LocalRecordKey

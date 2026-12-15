@@ -16,6 +16,38 @@ struct MCPReadCaptureContextReleaseTests {
         case oneTaskSummary, oneTaskSummaryWithComments, allTasksSummary, allTasksSummaryWithComments
         case oneTaskFull, oneTaskFullWithComments, allTasksFull, allTasksFullWithComments
         case portfolio, projectCatalog, milestones
+
+        /// Detail, comments and single-task selection for the task shapes; nil for the others.
+        var taskRead: TaskRead? {
+            switch self {
+            case .oneTaskSummary: TaskRead(detail: .summary, comments: false, oneTask: true)
+            case .oneTaskSummaryWithComments: TaskRead(detail: .summary, comments: true, oneTask: true)
+            case .allTasksSummary: TaskRead(detail: .summary, comments: false, oneTask: false)
+            case .allTasksSummaryWithComments: TaskRead(detail: .summary, comments: true, oneTask: false)
+            case .oneTaskFull: TaskRead(detail: .fullRecord, comments: false, oneTask: true)
+            case .oneTaskFullWithComments: TaskRead(detail: .fullRecord, comments: true, oneTask: true)
+            case .allTasksFull: TaskRead(detail: .fullRecord, comments: false, oneTask: false)
+            case .allTasksFullWithComments: TaskRead(detail: .fullRecord, comments: true, oneTask: false)
+            default: nil
+            }
+        }
+    }
+
+    struct TaskRead {
+        var detail: ReadTaskCaptureDetail = .summary
+        var comments = false
+        var oneTask = false
+    }
+
+    /// Deletes the fixture's store directory when the fixture goes away.
+    final class StoreDirectory {
+        let url: URL
+        init() throws {
+            url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("T2455ContextRelease-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        deinit { try? FileManager.default.removeItem(at: url) }
     }
 
     final class WeakContext {
@@ -32,6 +64,7 @@ struct MCPReadCaptureContextReleaseTests {
     }
 
     struct Store {
+        let directory: StoreDirectory
         let owner: TestModelContainer
         let projects: [Project]
         let milestones: [Milestone]
@@ -89,11 +122,9 @@ struct MCPReadCaptureContextReleaseTests {
     /// Three projects (one empty), four milestones (one without tasks) and
     /// tasks with and without a milestone, saved to an on-disk store.
     private func makeStore() throws -> Store {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("T2455ContextRelease-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try StoreDirectory()
         let schema = try TestModelContainer().container.schema
-        let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("read.store"),
+        let configuration = ModelConfiguration(schema: schema, url: directory.url.appendingPathComponent("read.store"),
                                                cloudKitDatabase: .none)
         let owner = try TestModelContainer(schema: schema, configurations: [configuration])
         let context = owner.context
@@ -120,7 +151,7 @@ struct MCPReadCaptureContextReleaseTests {
         context.insert(TaskLinkOccurrence(id: UUID(), kindRawValue: "dependency", sourceTaskID: tasks[0].id,
                                           targetTaskID: tasks[1].id, createdAt: Date()))
         try context.save()
-        return Store(owner: owner, projects: projects, milestones: milestones, tasks: tasks)
+        return Store(directory: directory, owner: owner, projects: projects, milestones: milestones, tasks: tasks)
     }
 
     private func builder(_ store: Store, seen: SeenContexts) -> MCPReadCaptureBuilder {
@@ -149,16 +180,14 @@ struct MCPReadCaptureContextReleaseTests {
         }
     }
 
-    /// Task shapes are named `<oneTask|allTasks><Summary|Full>[WithComments]`.
     private func taskRequest(_ shape: Shape, selectedTaskID id: UUID) -> ReadCaptureRequest {
-        let name = shape.rawValue
+        let read = shape.taskRead ?? TaskRead()
         let one: @MainActor @Sendable ([ReadTaskSelectionValue]) throws -> Set<LocalRecordKey> = { values in
             Set(values.filter { $0.id == id }.map(\.physicalKey))
         }
-        return ReadCaptureRequest(
-            projectSelectors: nil, selection: .tasks(detail: name.contains("Summary") ? .summary : .fullRecord),
-            completeness: .selectedRead, includeComments: name.hasSuffix("WithComments"),
-            selectTaskBodies: name.hasPrefix("oneTask") ? one : nil)
+        return ReadCaptureRequest(projectSelectors: nil, selection: .tasks(detail: read.detail),
+                                  completeness: .selectedRead, includeComments: read.comments,
+                                  selectTaskBodies: read.oneTask ? one : nil)
     }
 
     /// A released context goes away as soon as the capture returns; the short
