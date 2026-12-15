@@ -47,7 +47,8 @@ struct MCPRecordSnapshot {
         return try Self(entityID: comment.id, entity: "comment", covered: fields, record: record)
     }
 
-    static func milestone(_ milestone: Milestone) throws -> Self {
+    /// Pass `taskCount` when the caller already knows it and must not read `milestone.tasks`.
+    static func milestone(_ milestone: Milestone, taskCount: Int? = nil) throws -> Self {
         let fields: [String: Any] = [
             "id": MCPRecordRevision.uuid(milestone.id), "name": milestone.name,
             "milestoneDescription": milestone.milestoneDescription as Any? ?? NSNull(),
@@ -62,7 +63,7 @@ struct MCPRecordSnapshot {
             "milestoneId": milestone.id.uuidString, "name": milestone.name,
             "status": milestone.statusRawValue, "creationDate": timestamp(milestone.creationDate),
             "lastStatusChangeDate": timestamp(milestone.lastStatusChangeDate),
-            "taskCount": (milestone.tasks ?? []).count
+            "taskCount": taskCount ?? (milestone.tasks ?? []).count
         ]
         record["displayId"] = milestone.permanentDisplayId
         record["description"] = milestone.milestoneDescription

@@ -1,6 +1,12 @@
 #if os(macOS)
 import Foundation
 
+nonisolated enum MCPReadCaptureFence: Sendable {
+    case persistentHistory
+    /// Tests only: one nonawaiting actor scope, no external store writers.
+    case actorOnlyTestFixture
+}
+
 /// Canonical encoded PersistentIdentifier; domain UUIDs are not physical identity.
 nonisolated struct LocalRecordKey: Hashable, Sendable {
     let encodedIdentifier: Data

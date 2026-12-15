@@ -134,23 +134,7 @@ struct MCPReadCaptureContextReleaseTests {
     }
 
     private func request(_ shape: Shape, store: Store) -> ReadCaptureRequest {
-        let id = store.tasks[0].id
-        let one: @MainActor @Sendable ([ReadTaskSelectionValue]) throws -> Set<LocalRecordKey> = { values in
-            Set(values.filter { $0.id == id }.map(\.physicalKey))
-        }
-        func tasks(_ detail: ReadTaskCaptureDetail, comments: Bool, selected: Bool) -> ReadCaptureRequest {
-            ReadCaptureRequest(projectSelectors: nil, selection: .tasks(detail: detail), completeness: .selectedRead,
-                               includeComments: comments, selectTaskBodies: selected ? one : nil)
-        }
         switch shape {
-        case .oneTaskSummary: return tasks(.summary, comments: false, selected: true)
-        case .oneTaskSummaryWithComments: return tasks(.summary, comments: true, selected: true)
-        case .allTasksSummary: return tasks(.summary, comments: false, selected: false)
-        case .allTasksSummaryWithComments: return tasks(.summary, comments: true, selected: false)
-        case .oneTaskFull: return tasks(.fullRecord, comments: false, selected: true)
-        case .oneTaskFullWithComments: return tasks(.fullRecord, comments: true, selected: true)
-        case .allTasksFull: return tasks(.fullRecord, comments: false, selected: false)
-        case .allTasksFullWithComments: return tasks(.fullRecord, comments: true, selected: false)
         case .portfolio:
             return ReadCaptureRequest(projectSelectors: nil, selection: .portfolio,
                                       completeness: .completePortfolio, includeComments: false)
@@ -160,7 +144,21 @@ struct MCPReadCaptureContextReleaseTests {
         case .milestones:
             return ReadCaptureRequest(projectSelectors: nil, selection: .milestones,
                                       completeness: .selectedRead, includeComments: false)
+        default:
+            return taskRequest(shape, selectedTaskID: store.tasks[0].id)
         }
+    }
+
+    /// Task shapes are named `<oneTask|allTasks><Summary|Full>[WithComments]`.
+    private func taskRequest(_ shape: Shape, selectedTaskID id: UUID) -> ReadCaptureRequest {
+        let name = shape.rawValue
+        let one: @MainActor @Sendable ([ReadTaskSelectionValue]) throws -> Set<LocalRecordKey> = { values in
+            Set(values.filter { $0.id == id }.map(\.physicalKey))
+        }
+        return ReadCaptureRequest(
+            projectSelectors: nil, selection: .tasks(detail: name.contains("Summary") ? .summary : .fullRecord),
+            completeness: .selectedRead, includeComments: name.hasSuffix("WithComments"),
+            selectTaskBodies: name.hasPrefix("oneTask") ? one : nil)
     }
 
     /// A released context goes away as soon as the capture returns; the short

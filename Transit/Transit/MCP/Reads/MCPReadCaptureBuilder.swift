@@ -10,16 +10,11 @@ nonisolated enum MCPReadCaptureError: Error, Equatable {
     case ambiguousProject
 }
 
-nonisolated enum MCPReadCaptureFence: Sendable {
-    case persistentHistory
-    /// Tests only: one nonawaiting actor scope, no external store writers.
-    case actorOnlyTestFixture
-}
-
 @MainActor
 final class MCPReadCaptureBuilder: MCPReadCaptureSource {
     private var keyCache: [PersistentIdentifier: LocalRecordKey] = [:]
     private var isCapturing = false
+    private var membership = MCPReadMembership()
     private let container: ModelContainer
     private let fence: MCPReadCaptureFence
     private let generation: () -> UInt64
@@ -71,7 +66,7 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
             throw MCPReadCaptureError.incoherentCapture
         }
         isCapturing = true
-        defer { isCapturing = false; keyCache.removeAll(keepingCapacity: false) }
+        defer { isCapturing = false; keyCache.removeAll(keepingCapacity: false); membership = MCPReadMembership() }
         try request.taskLinkBudget?.check()
         let initialGeneration = generation()
         let before = try watermark()
@@ -218,14 +213,16 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
     }
 
     private func milestoneValue(_ milestone: Milestone, canonical: Bool) throws -> ReadMilestone {
-        try ReadMilestone(physicalKey: key(milestone), id: milestone.id,
+        let taskKeys = try membership.taskKeys(of: milestone, key: modelKey)
+        return try ReadMilestone(physicalKey: key(milestone), id: milestone.id,
                           permanentDisplayId: milestone.permanentDisplayId, name: milestone.name,
                           milestoneDescription: milestone.milestoneDescription,
                           projectKey: milestone.project.map(key), storedProjectID: milestone.project?.id,
                           rawStatus: milestone.statusRawValue, effectiveStatus: milestone.status.rawValue,
                           creationDate: milestone.creationDate, lastStatusChangeDate: milestone.lastStatusChangeDate,
-                          completionDate: milestone.completionDate, taskKeys: (milestone.tasks ?? []).map(key),
-                          selectedRecordJSON: json(canonical ? MCPRecordSnapshot.milestone(milestone).record
+                          completionDate: milestone.completionDate, taskKeys: taskKeys,
+                          selectedRecordJSON: json(canonical
+                            ? MCPRecordSnapshot.milestone(milestone, taskCount: taskKeys.count).record
                             : ["milestoneId": milestone.id.uuidString, "name": milestone.name]))
     }
 
@@ -278,8 +275,8 @@ private extension MCPReadCaptureBuilder {
     private func projectValue(_ project: Project) throws -> ReadProject {
         try ReadProject(physicalKey: key(project), id: project.id, name: project.name,
                         projectDescription: project.projectDescription, gitRepo: project.gitRepo,
-                        colorHex: project.colorHex, taskKeys: (project.tasks ?? []).map(key),
-                        milestoneKeys: (project.milestones ?? []).map(key),
+                        colorHex: project.colorHex, taskKeys: membership.taskKeys(of: project, key: modelKey),
+                        milestoneKeys: membership.milestoneKeys(of: project, key: modelKey),
                         selectedRecordJSON: json(MCPRecordSnapshot.project(project).record))
     }
 
@@ -311,6 +308,7 @@ private extension MCPReadCaptureBuilder {
         return try fetchComments(context, MCPReadCommentFetch.descriptor(taskIDs: ids))
     }
 
+    private func modelKey(_ model: any PersistentModel) throws -> LocalRecordKey { try key(model) }
     private func key(_ model: some PersistentModel) throws -> LocalRecordKey {
         let identifier = model.persistentModelID
         if let cached = keyCache[identifier] { return cached }
@@ -346,8 +344,10 @@ private extension MCPReadCaptureBuilder {
             milestoneIdentity($0)
         }) ?? needsTasks
         let allTasks = needsTasks && needsTaskValues ? try fetchTasks(context) : []
-        return ReadCaptureFetchedEntities(tasks: allTasks, milestones: allMilestones,
-                                          tasksCaptured: needsTasks && needsTaskValues)
+        let entities = ReadCaptureFetchedEntities(tasks: allTasks, milestones: allMilestones,
+                                                  tasksCaptured: needsTasks && needsTaskValues)
+        membership = try MCPReadMembership(entities, milestonesFetched: needsMilestones, key: modelKey)
+        return entities
     }
     func commentsForScope(_ comments: [Comment], request: ReadCaptureRequest, tasks: [TransitTask]) -> [Comment] {
         if request.completeness == .completePortfolio && request.projectSelectors == nil { return comments }

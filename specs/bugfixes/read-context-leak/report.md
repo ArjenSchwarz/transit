@@ -54,7 +54,7 @@ Step-by-step replay against Transit's models: reading `project.tasks` alone rele
 
 **Changes made:**
 - `Transit/Transit/MCP/Reads/MCPReadMembership.swift` (new) - builds the project→tasks, project→milestones and milestone→tasks lists from the to-one side of the rows the capture already fetched.
-- `Transit/Transit/MCP/Reads/MCPReadCaptureBuilder.swift` - `projectValue` and `milestoneValue` take their membership lists from `MCPReadMembership`; they read the to-many side only when the corresponding rows were not fetched.
+- `Transit/Transit/MCP/Reads/MCPReadCaptureBuilder.swift` - `fetchEntities` builds the membership once per capture; `projectValue` and `milestoneValue` take their lists from it. The to-many side is read only when the corresponding rows were not fetched.
 - `Transit/Transit/MCP/Writes/MCPRecordSnapshot.swift` - `milestone(_:taskCount:)` accepts a task count so the capture does not have to read `milestone.tasks`.
 
 **Approach rationale:** The saved relationship is the same fact from either side, so deriving the lists from the fetched rows changes no output and removes the two-sided access. It is the smallest change, adds no work to a read, and does not depend on undocumented behaviour.
@@ -86,7 +86,18 @@ Step-by-step replay against Transit's models: reading `project.tasks` alone rele
 
 ## Verification
 
-VERIFICATION_PLACEHOLDER
+**Automated:**
+- [x] Regression test fails before the fix: `captureReleasesItsContext` failed for all 11 shapes on the unfixed code; the two membership tests passed, which pins the pre-fix output.
+- [x] Regression test passes after the fix: 3 tests, 11 shape cases.
+- [x] Full macOS suite passes: 2793 tests in 382 suites (`make test-quick`).
+- [x] `make lint`: 0 violations.
+- [x] iOS Simulator build succeeds (`make build-ios`). `MCPRecordSnapshot.swift` is the only changed source file that iOS compiles; the other three are inside `#if os(macOS)`.
+
+**Measured during the investigation (prototype of this change, Debug build, 2,600 tasks, loaded machine):** capture time unchanged — 361 ms before and 367 ms after for a one-task summary read, 500 ms and 455 ms for a one-task full read.
+
+**Manual verification:**
+- Not yet verified in an installed build. After installing, run `heap <pid> | grep ModelContext` before and after a batch of MCP reads; the count should not grow with the number of reads.
+- Not established: that this leak is what causes the read timeouts. The installed app needs several days of agent use on the new build before that can be judged.
 
 ## Prevention
 
