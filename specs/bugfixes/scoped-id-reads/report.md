@@ -67,7 +67,7 @@ A `query_tasks` call by `displayId`, `displayIds` or `taskIds` now loads only th
 
 - `singleTaskReadDoesNotLoadTheTaskTable(detail:)`, `batchReadsDoNotLoadTheTaskTable` - a read by identifier never calls the whole-table fetch and loads only a few rows.
 - `filteredListStillLoadsTheTaskTable` - list reads are unchanged.
-- `identifierReadsMatchTheWholeTableRead` - 70 identifier reads over a store with duplicated display IDs, a duplicated UUID, dependency links, a dependency cycle, duplicate-of and association links, a link to a missing task, comments and a milestone return the same projected output with and without scoping.
+- `identifierReadsMatchTheWholeTableRead` - 94 identifier reads over a store with duplicated display IDs, a duplicated UUID, dependency links and a chain, two- and three-task dependency cycles, duplicate-of and association links, a link to a missing task, comments and a milestone return the same projected output with and without scoping.
 - `taskWithConsolidationHistoryFallsBackToTheWholeTable` - a full read of a consolidated task takes the whole-table path and returns the same output.
 
 `Transit/TransitTests/MCPReadCaptureContextReleaseTests.swift` gains three identifier shapes, so the scoped path is also checked for the context leak fixed in `specs/bugfixes/read-context-leak`.

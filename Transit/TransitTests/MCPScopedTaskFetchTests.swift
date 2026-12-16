@@ -62,8 +62,9 @@ struct MCPScopedTaskFetchTests {
         var cases: [[String: Any]] = []
         // 1-2 dependency, 3 shares a UUID with 50, 4 links to 3, 7 is a duplicated display ID,
         // 10-11 dependency cycle, 12-13 duplicate-of, 14-15 association, 16 links to a missing task,
-        // 17 has a milestone, 30 is plain, 999 does not exist.
-        for id in [1, 2, 3, 4, 7, 10, 11, 12, 13, 14, 16, 17, 30, 50, 999] {
+        // 17 has a milestone, 21-22-23 dependency chain, 24-26-27 three-task cycle with 28 hanging
+        // off it, 30 is plain, 999 does not exist.
+        for id in [1, 2, 3, 4, 7, 10, 11, 12, 13, 14, 16, 17, 21, 22, 23, 24, 27, 28, 30, 50, 999] {
             for detail in ["summary", "full"] {
                 for comments in [false, true] {
                     cases.append(["displayId": id, "detailLevel": detail, "includeComments": comments, "limit": 10])
@@ -203,7 +204,9 @@ struct MCPScopedTaskFetchTests {
                                    displayID: .permanent(7)))
         task(50).id = task(3).id
         for (kind, source, target) in [("dependency", 1, 2), ("dependency", 4, 3), ("dependency", 10, 11),
-                                       ("dependency", 11, 10), ("duplicate", 12, 13), ("association", 14, 15)] {
+                                       ("dependency", 11, 10), ("duplicate", 12, 13), ("association", 14, 15),
+                                       ("dependency", 21, 22), ("dependency", 22, 23), ("dependency", 24, 26),
+                                       ("dependency", 26, 27), ("dependency", 27, 24), ("dependency", 27, 28)] {
             context.insert(TaskLinkOccurrence(id: UUID(), kindRawValue: kind, sourceTaskID: task(source).id,
                                               targetTaskID: task(target).id, createdAt: Date(timeIntervalSince1970: 1)))
         }
