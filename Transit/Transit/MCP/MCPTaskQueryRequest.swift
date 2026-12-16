@@ -24,6 +24,16 @@ struct MCPTaskQueryRequest: Sendable {
     let selector: Selector
     var graphOptions: TaskLinkQueryOptions?
 
+    /// The identifiers this query asks for; nil for a filtered list.
+    var identifierScope: ReadTaskIdentifierScope? {
+        switch selector {
+        case .list: nil
+        case .single(let id): .displayIDs([id])
+        case .displayIDs(let ids): .displayIDs(Set(ids))
+        case .taskIDs(let ids): .taskIDs(Set(ids.compactMap(UUID.init(uuidString:))))
+        }
+    }
+
     static let filterKeys: Set<String> = [
         "project", "projectId", "status", "not_status", "unfinished", "type", "priority",
         "milestone", "milestoneDisplayId", "search"

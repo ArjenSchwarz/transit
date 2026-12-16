@@ -2,14 +2,6 @@
 import Foundation
 import SwiftData
 
-nonisolated enum MCPReadCaptureError: Error, Equatable {
-    case incoherentCapture
-    case storageFailure
-    case serializationFailure
-    case projectNotFound
-    case ambiguousProject
-}
-
 @MainActor
 final class MCPReadCaptureBuilder: MCPReadCaptureSource {
     private var keyCache: [PersistentIdentifier: LocalRecordKey] = [:]
@@ -23,6 +15,7 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
     private let fetchMilestones: (ModelContext) throws -> [Milestone]
     private let fetchComments: (ModelContext, FetchDescriptor<Comment>) throws -> [Comment]
     private let afterProjects: () throws -> Void
+    private let scopedTasks: MCPReadScopedTaskFetch
 
     init(
         container: ModelContainer,
@@ -46,7 +39,8 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
         },
         fetchMilestones: @escaping (ModelContext) throws -> [Milestone] = {
             try $0.fetch(FetchDescriptor<Milestone>())
-        }
+        },
+        scopedTaskFetch: MCPReadScopedTaskFetch.Fetch? = { try $0.fetch($1) }
     ) {
         self.container = container
         self.fence = fence
@@ -56,6 +50,7 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
         self.fetchTasks = fetchTasks
         self.fetchMilestones = fetchMilestones
         self.afterProjects = afterProjects
+        self.scopedTasks = MCPReadScopedTaskFetch(fetch: scopedTaskFetch, container: container)
     }
 
     func capture(_ request: ReadCaptureRequest) throws -> CapturedReadView {
@@ -108,7 +103,8 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
             try afterProjects()
             let entities = try fetchEntities(request, in: context)
             let (allTasks, allMilestones) = (entities.tasks, entities.milestones)
-            let graph = try TaskLinkCaptureIntegration.graph(request, in: context, entities, at: evaluationInstant)
+            let graph = try TaskLinkCaptureIntegration.graph(request, in: context, entities, at: evaluationInstant,
+                                                             fetchTasks: scopedTasks.graphFetch)
             let tasks = try allTasks.filter { task in
                 guard request.projectSelectors != nil else { return true }
                 return try task.project.map { selectedKeys.contains(try key($0)) } ?? false
@@ -343,9 +339,11 @@ private extension MCPReadCaptureBuilder {
         let needsTaskValues = try request.validateMilestones?(allMilestones.map {
             milestoneIdentity($0)
         }) ?? needsTasks
-        let allTasks = needsTasks && needsTaskValues ? try fetchTasks(context) : []
-        let entities = ReadCaptureFetchedEntities(tasks: allTasks, milestones: allMilestones,
-                                                  tasksCaptured: needsTasks && needsTaskValues)
+        let wanted = needsTasks && needsTaskValues
+        let scoped = wanted ? try scopedTasks.rows(for: request, in: context) : nil
+        let allTasks = try scoped ?? (wanted ? fetchTasks(context) : [])
+        let entities = ReadCaptureFetchedEntities(tasks: allTasks, milestones: allMilestones, tasksCaptured: wanted,
+                                                  scopedTaskIDs: scoped.map { Set($0.map(\.id)) })
         membership = try MCPReadMembership(entities, milestonesFetched: needsMilestones, key: modelKey)
         return entities
     }

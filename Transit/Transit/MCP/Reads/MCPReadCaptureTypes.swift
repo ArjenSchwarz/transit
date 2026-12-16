@@ -1,6 +1,14 @@
 #if os(macOS)
 import Foundation
 
+nonisolated enum MCPReadCaptureError: Error, Equatable {
+    case incoherentCapture
+    case storageFailure
+    case serializationFailure
+    case projectNotFound
+    case ambiguousProject
+}
+
 nonisolated enum MCPReadCaptureFence: Sendable {
     case persistentHistory
     /// Tests only: one nonawaiting actor scope, no external store writers.
@@ -200,6 +208,13 @@ nonisolated struct ReadMilestoneSelectionValue: Sendable {
     let identity: ReadMilestoneIdentity
 }
 
+/// The identifiers a task read asks for. A request that carries one may load only the matching
+/// rows (see `MCPReadScopedTaskFetch`); body selection still decides what is returned.
+nonisolated enum ReadTaskIdentifierScope: Sendable, Equatable {
+    case taskIDs(Set<UUID>)
+    case displayIDs(Set<Int>)
+}
+
 typealias ReadTaskBodySelection =
     @MainActor @Sendable ([ReadTaskSelectionValue]) throws -> Set<LocalRecordKey>
 typealias ReadMilestoneBodySelection =
@@ -223,6 +238,8 @@ nonisolated struct ReadCaptureRequest: Sendable {
     /// Optional selectedRead body selection; completePortfolio rejects these narrowing hooks.
     let selectTaskBodies: ReadTaskBodySelection?
     let selectMilestoneBodies: ReadMilestoneBodySelection?
+    /// Set only for reads by identifier. Project and milestone task lists are empty in such a capture.
+    let taskIdentifierScope: ReadTaskIdentifierScope?
 
     init(projectSelectors: [ReadProjectSelector]?, selection: ReadCaptureSelection,
          completeness: CaptureCompleteness, includeComments: Bool,
@@ -231,7 +248,8 @@ nonisolated struct ReadCaptureRequest: Sendable {
          selectTaskBodies: ReadTaskBodySelection? = nil,
          selectMilestoneBodies: ReadMilestoneBodySelection? = nil,
          taskLinkBudget: TaskLinkGraphBudget? = nil, taskLinkOptions: TaskLinkQueryOptions? = nil,
-         consolidationTarget: ConsolidationCaptureTarget? = nil) {
+         consolidationTarget: ConsolidationCaptureTarget? = nil,
+         taskIdentifierScope: ReadTaskIdentifierScope? = nil) {
         self.projectSelectors = projectSelectors
         self.selection = selection
         self.completeness = completeness
@@ -243,6 +261,7 @@ nonisolated struct ReadCaptureRequest: Sendable {
         self.validateMilestones = validateMilestones
         self.selectTaskBodies = selectTaskBodies
         self.selectMilestoneBodies = selectMilestoneBodies
+        self.taskIdentifierScope = taskIdentifierScope
     }
 
     func captureScope(selectedKeys: Set<LocalRecordKey>) -> ReadCaptureScope {
@@ -258,7 +277,8 @@ nonisolated struct ReadCaptureRequest: Sendable {
             includeComments: includeComments, validateProjects: validateProjects,
             validateMilestones: validateMilestones,
             selectTaskBodies: selectTaskBodies, selectMilestoneBodies: selectMilestoneBodies, taskLinkBudget: budget,
-            taskLinkOptions: taskLinkOptions, consolidationTarget: consolidationTarget)
+            taskLinkOptions: taskLinkOptions, consolidationTarget: consolidationTarget,
+            taskIdentifierScope: taskIdentifierScope)
     }
 }
 

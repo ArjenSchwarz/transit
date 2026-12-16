@@ -4,6 +4,13 @@ import Foundation
 extension MCPReadService {
     func captureRequest(tool: String, arguments: [String: Any], selection: ReadCaptureSelection,
                         includeComments: Bool, query: MCPTaskQueryRequest?) -> ReadCaptureRequest {
+        Self.captureRequest(tool: tool, arguments: arguments, selection: selection,
+                            includeComments: includeComments, query: query)
+    }
+
+    /// Needs no service state, so tests can build the exact request a tool call produces.
+    static func captureRequest(tool: String, arguments: [String: Any], selection: ReadCaptureSelection,
+                        includeComments: Bool, query: MCPTaskQueryRequest?) -> ReadCaptureRequest {
         let fields = arguments.mapValues(AnyCodable.init)
         let state = ValidationState()
         return ReadCaptureRequest(projectSelectors: nil, selection: selection,
@@ -46,7 +53,8 @@ extension MCPReadService {
                     guard tool == "query_milestones" else { return [] }
                     return try MCPReadProjection.milestoneBodyKeys(values, arguments: fields.mapValues(\.value),
                         projectID: state.project?.id)
-                }, taskLinkOptions: query?.graphOptions)
+                }, taskLinkOptions: query?.graphOptions,
+                taskIdentifierScope: tool == "query_tasks" ? query?.identifierScope : nil)
     }
 
     private final class ValidationState {

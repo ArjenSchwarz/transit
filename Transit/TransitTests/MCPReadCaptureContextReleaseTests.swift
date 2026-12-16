@@ -16,6 +16,8 @@ struct MCPReadCaptureContextReleaseTests {
         case oneTaskSummary, oneTaskSummaryWithComments, allTasksSummary, allTasksSummaryWithComments
         case oneTaskFull, oneTaskFullWithComments, allTasksFull, allTasksFullWithComments
         case portfolio, projectCatalog, milestones
+        /// Reads by identifier, which load only the matching rows (`MCPReadScopedTaskFetch`).
+        case displayIdSummary, displayIdFull, taskIdsFullWithComments
 
         /// Detail, comments and single-task selection for the task shapes; nil for the others.
         var taskRead: TaskRead? {
@@ -175,9 +177,25 @@ struct MCPReadCaptureContextReleaseTests {
         case .milestones:
             return ReadCaptureRequest(projectSelectors: nil, selection: .milestones,
                                       completeness: .selectedRead, includeComments: false)
+        case .displayIdSummary: return identifierRequest(["displayId": 1], detail: "summary", comments: false)
+        case .displayIdFull: return identifierRequest(["displayId": 1], detail: "full", comments: false)
+        case .taskIdsFullWithComments:
+            return identifierRequest(["taskIds": [store.tasks[0].id.uuidString, store.tasks[3].id.uuidString]],
+                                     detail: "full", comments: true)
         default:
             return taskRequest(shape, selectedTaskID: store.tasks[0].id)
         }
+    }
+
+    /// The request `MCPReadService` builds for a `query_tasks` call by identifier.
+    private func identifierRequest(_ selector: [String: Any], detail: String, comments: Bool) -> ReadCaptureRequest {
+        let args = selector.merging(["detailLevel": detail, "includeComments": comments, "limit": 10]) { first, _ in
+            first
+        }
+        let query = try? MCPTaskQueryRequest.parse(args)
+        return MCPReadService.captureRequest(
+            tool: "query_tasks", arguments: args, selection: .tasks(detail: detail == "full" ? .fullRecord : .summary),
+            includeComments: comments, query: query)
     }
 
     private func taskRequest(_ shape: Shape, selectedTaskID id: UUID) -> ReadCaptureRequest {
