@@ -131,9 +131,8 @@ extension TaskEditView {
                     .tag(Optional(project.id))
                 }
             }
-            .onChange(of: selectedProjectID) { oldValue, newValue in
-                guard oldValue != nil, newValue != task.project?.id else { return }
-                selectedMilestone = nil
+            .onChange(of: selectedProjectID) { old, new in
+                selectedMilestone = Self.milestoneAfterProjectChange(from: old, to: new, current: selectedMilestone)
             }
 
             projectSelectionRecovery
@@ -214,8 +213,9 @@ extension TaskEditView {
                             .pickerStyle(.menu)
                             .fixedSize()
                             .onChange(of: selectedProjectID) { oldValue, newValue in
-                                guard oldValue != nil, newValue != task.project?.id else { return }
-                                selectedMilestone = nil
+                                selectedMilestone = Self.milestoneAfterProjectChange(
+                                    from: oldValue, to: newValue, current: selectedMilestone
+                                )
                             }
                         }
 
