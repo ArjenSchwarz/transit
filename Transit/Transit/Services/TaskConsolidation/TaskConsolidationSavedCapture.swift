@@ -134,6 +134,8 @@ nonisolated struct ConsolidationSavedEvidence: Sendable {
                                   context: ModelContext, graph: TaskLinkGraphView,
                                   charge: ConsolidationCaptureCharge) throws -> [ConsolidationOriginal] {
         let budget = charge.budget
+        // The ordinary full read has no history and requires no originals: skip the task fetch.
+        guard !required.isEmpty else { return [] }
         var descriptor = FetchDescriptor<TransitTask>()
         descriptor.includePendingChanges = false
         let tasks = try context.fetch(descriptor).filter { required.contains($0.id) }
@@ -274,6 +276,13 @@ nonisolated struct ConsolidationSavedEvidence: Sendable {
 }
 
 extension TaskConsolidationSavedCapture {
+    /// True when a saved consolidation operation names any of `taskIDs` as survivor or candidate.
+    func hasHistory(naming taskIDs: Set<UUID>, in context: ModelContext,
+                    budget: TaskLinkGraphBudget = TaskLinkGraphBudget()) throws -> Bool {
+        try !operationEvents(selected: taskIDs, operationId: nil, context: context,
+                             charge: ConsolidationCaptureCharge(budget: budget)).isEmpty
+    }
+
     private func participantOperations(_ selected: Set<UUID>, in context: ModelContext,
                                        charge: ConsolidationCaptureCharge) throws -> Set<UUID> {
         let budget = charge.budget

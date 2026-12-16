@@ -6,6 +6,10 @@ import SwiftData
     let tasks: [TransitTask]
     let milestones: [Milestone]
     let tasksCaptured: Bool
+    /// UUIDs of the fetched rows when only an identifier read's rows were loaded; nil for the whole table.
+    var scopedTaskIDs: Set<UUID>?
+    /// Loads the link-endpoint tasks of a scoped read.
+    var fetchScopedTasks: TaskLinkService.TaskFetch = { try $0.fetch($1) }
 }
 
 @MainActor
@@ -17,8 +21,13 @@ enum TaskLinkCaptureIntegration {
         switch request.selection {
         case .tasks, .portfolio:
             guard entities.tasksCaptured else { return nil }
+            let budget = request.taskLinkBudget ?? TaskLinkGraphBudget()
+            if let selected = entities.scopedTaskIDs {
+                return try TaskLinkService.graph(in: context, scopedTo: selected, evaluationInstant: instant,
+                                                 budget: budget, fetchTasks: entities.fetchScopedTasks)
+            }
             return try TaskLinkService.graph(in: context, capturedTasks: entities.tasks, evaluationInstant: instant,
-                                             budget: request.taskLinkBudget ?? TaskLinkGraphBudget())
+                                             budget: budget)
         case .projects, .projectCatalog, .milestones: return nil
         }
     }

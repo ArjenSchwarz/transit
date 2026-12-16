@@ -14,7 +14,8 @@ import SwiftData
 ///
 /// The grouped lists are complete only because a capture fetches every saved
 /// task and milestone. A capture that fetches a subset must not build its
-/// lists this way: tasks outside the subset would silently drop out.
+/// lists this way: tasks outside the subset would silently drop out. Reads by
+/// identifier (`MCPReadScopedTaskFetch`) therefore get empty task lists.
 /// List order is the fetch order; callers must not rely on it.
 @MainActor
 struct MCPReadMembership {
@@ -29,7 +30,12 @@ struct MCPReadMembership {
     init() {}
 
     init(_ entities: ReadCaptureFetchedEntities, milestonesFetched: Bool, key: Key) throws {
-        if entities.tasksCaptured {
+        if entities.scopedTaskIDs != nil {
+            // An identifier read loads a few rows and never reports task lists: leave them empty
+            // instead of grouping a partial set or reading the to-many side.
+            tasksByProject = [:]
+            tasksByMilestone = [:]
+        } else if entities.tasksCaptured {
             var byProject: Lists = [:]
             var byMilestone: Lists = [:]
             for task in entities.tasks {
