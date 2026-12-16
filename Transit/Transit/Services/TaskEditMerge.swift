@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// A field of a task that `TaskEditView` can edit.
 ///
@@ -183,6 +184,20 @@ struct TaskEditApplier {
         }
     }
 
+    /// Message for a failed save. A rejected milestone is actionable and a
+    /// deleted task can never be saved, so both are named; every other failure
+    /// keeps the generic retry text.
+    static func saveFailureMessage(for error: Swift.Error) -> String {
+        switch error {
+        case TaskService.Error.milestoneNotOpen, TaskService.Error.milestoneProjectMismatch:
+            "The selected milestone is no longer available. Choose another milestone and save again."
+        case TaskService.Error.taskNotFound:
+            "This task no longer exists, so it cannot be saved."
+        default:
+            "Could not save task. Please try again."
+        }
+    }
+
     let taskService: TaskService
     let milestoneService: MilestoneService
 
@@ -193,6 +208,10 @@ struct TaskEditApplier {
         project: Project?,
         milestone: Milestone?
     ) throws {
+        // A task deleted elsewhere has no context. Writing a relationship on it
+        // would put it back, so it is rejected before any field is applied.
+        guard let context = task.modelContext else { throw TaskService.Error.taskNotFound }
+
         // A changed project must be represented by a live model. Failing before
         // any other field is applied preserves the caller's atomic rollback.
         if merge.changed(.project) {
@@ -221,12 +240,30 @@ struct TaskEditApplier {
             save: false
         )
 
-        if merge.changed(.milestone) {
+        // "Changed" is relative to the editor's baseline. When the task already
+        // holds the selection (another writer assigned it too) there is nothing
+        // to write, so a milestone that closed since is not a reason to reject.
+        if merge.changed(.milestone), task.milestone?.id != milestone?.id {
+            // Clearing (nil) and unchanged assignments never reach this check.
+            if let milestone {
+                try Self.validateNewSelection(milestone, for: task, in: context)
+            }
             try milestoneService.setMilestone(milestone, on: task, save: false)
         }
 
         if merge.changed(.status), edited.status != task.status {
             try taskService.updateStatus(task: task, to: edited.status, save: false)
         }
+    }
+
+    /// A newly selected milestone may have closed or been deleted since it was
+    /// picked, in the live context or in a peer's commit (T-2128).
+    private static func validateNewSelection(
+        _ milestone: Milestone,
+        for task: TransitTask,
+        in context: ModelContext
+    ) throws {
+        guard let projectID = task.project?.id else { throw MilestoneService.Error.projectRequired }
+        try TaskCreationMilestoneValidator.validate(milestone, projectID: projectID, in: context)
     }
 }
