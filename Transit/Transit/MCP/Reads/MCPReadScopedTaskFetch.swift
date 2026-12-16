@@ -18,12 +18,10 @@ struct MCPReadScopedTaskFetch {
     let fetch: Fetch?
     let container: ModelContainer
 
-    static let disabledForRedRun = true
     var graphFetch: Fetch { fetch ?? { try $0.fetch($1) } }
 
     /// The rows for an identifier read, or nil when the read has to load every task.
     func rows(for request: ReadCaptureRequest, in context: ModelContext) throws -> [TransitTask]? {
-        if Self.disabledForRedRun { return nil }
         // Canonical milestone records carry a task count; only reads that select no milestone
         // bodies (`selectMilestoneBodies` returns none for task queries) can do without it.
         guard let fetch, let scope = request.taskIdentifierScope, case .tasks(let detail) = request.selection,

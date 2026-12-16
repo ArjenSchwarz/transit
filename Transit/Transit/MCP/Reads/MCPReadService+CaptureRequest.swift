@@ -10,7 +10,7 @@ extension MCPReadService {
 
     /// Needs no service state, so tests can build the exact request a tool call produces.
     static func captureRequest(tool: String, arguments: [String: Any], selection: ReadCaptureSelection,
-                        includeComments: Bool, query: MCPTaskQueryRequest?) -> ReadCaptureRequest {
+                               includeComments: Bool, query: MCPTaskQueryRequest?) -> ReadCaptureRequest {
         let fields = arguments.mapValues(AnyCodable.init)
         let state = ValidationState()
         return ReadCaptureRequest(projectSelectors: nil, selection: selection,

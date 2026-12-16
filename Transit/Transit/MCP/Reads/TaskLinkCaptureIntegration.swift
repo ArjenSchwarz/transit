@@ -8,14 +8,15 @@ import SwiftData
     let tasksCaptured: Bool
     /// UUIDs of the fetched rows when only an identifier read's rows were loaded; nil for the whole table.
     var scopedTaskIDs: Set<UUID>?
+    /// Loads the link-endpoint tasks of a scoped read.
+    var fetchScopedTasks: TaskLinkService.TaskFetch = { try $0.fetch($1) }
 }
 
 @MainActor
 enum TaskLinkCaptureIntegration {
     static func graph(
         _ request: ReadCaptureRequest, in context: ModelContext,
-        _ entities: ReadCaptureFetchedEntities, at instant: Date,
-        fetchTasks: TaskLinkService.TaskFetch = { try $0.fetch($1) }
+        _ entities: ReadCaptureFetchedEntities, at instant: Date
     ) throws -> TaskLinkGraphView? {
         switch request.selection {
         case .tasks, .portfolio:
@@ -23,7 +24,7 @@ enum TaskLinkCaptureIntegration {
             let budget = request.taskLinkBudget ?? TaskLinkGraphBudget()
             if let selected = entities.scopedTaskIDs {
                 return try TaskLinkService.graph(in: context, scopedTo: selected, evaluationInstant: instant,
-                                                 budget: budget, fetchTasks: fetchTasks)
+                                                 budget: budget, fetchTasks: entities.fetchScopedTasks)
             }
             return try TaskLinkService.graph(in: context, capturedTasks: entities.tasks, evaluationInstant: instant,
                                              budget: budget)

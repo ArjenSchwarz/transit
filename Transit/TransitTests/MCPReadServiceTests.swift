@@ -294,6 +294,13 @@ extension MCPReadServiceTests {
                 corrupt.creationDate = Date(timeIntervalSinceReferenceDate: .nan)
                 #expect(throws: (any Error).self) { try MCPRecordSnapshot.task(corrupt, incidence: []) { _ in [] } }
                 return values
+            }, scopedTaskFetch: { context, descriptor in
+                // Reads by identifier load only the matching rows; corrupt task 2 there too.
+                let values = try context.fetch(descriptor)
+                for corrupt in values where corrupt.permanentDisplayId == 2 {
+                    corrupt.creationDate = Date(timeIntervalSinceReferenceDate: .nan)
+                }
+                return values
             })
         let service = MCPReadService(source: Source(fixture, builder: builder), monitor: MCPImportEvidenceMonitor(
             syncActive: false, storeIdentifier: nil), snapshots: MCPTaskQuerySnapshotStore())

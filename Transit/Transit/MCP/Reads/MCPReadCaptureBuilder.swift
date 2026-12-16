@@ -103,8 +103,7 @@ final class MCPReadCaptureBuilder: MCPReadCaptureSource {
             try afterProjects()
             let entities = try fetchEntities(request, in: context)
             let (allTasks, allMilestones) = (entities.tasks, entities.milestones)
-            let graph = try TaskLinkCaptureIntegration.graph(request, in: context, entities, at: evaluationInstant,
-                                                             fetchTasks: scopedTasks.graphFetch)
+            let graph = try TaskLinkCaptureIntegration.graph(request, in: context, entities, at: evaluationInstant)
             let tasks = try allTasks.filter { task in
                 guard request.projectSelectors != nil else { return true }
                 return try task.project.map { selectedKeys.contains(try key($0)) } ?? false
@@ -343,7 +342,8 @@ private extension MCPReadCaptureBuilder {
         let scoped = wanted ? try scopedTasks.rows(for: request, in: context) : nil
         let allTasks = try scoped ?? (wanted ? fetchTasks(context) : [])
         let entities = ReadCaptureFetchedEntities(tasks: allTasks, milestones: allMilestones, tasksCaptured: wanted,
-                                                  scopedTaskIDs: scoped.map { Set($0.map(\.id)) })
+                                                  scopedTaskIDs: scoped.map { Set($0.map(\.id)) },
+                                                  fetchScopedTasks: scopedTasks.graphFetch)
         membership = try MCPReadMembership(entities, milestonesFetched: needsMilestones, key: modelKey)
         return entities
     }

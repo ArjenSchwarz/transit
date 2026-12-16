@@ -41,7 +41,25 @@ The capture had one way to load tasks: an unpredicated `FetchDescriptor<TransitT
 
 ## Resolution for the Issue
 
-RESOLUTION_PLACEHOLDER
+A `query_tasks` call by `displayId`, `displayIds` or `taskIds` now loads only the rows it needs. Every other read keeps the whole-table fetch.
+
+**Changes made:**
+- `Transit/Transit/MCP/Reads/MCPReadScopedTaskFetch.swift` (new) - decides whether a request can be scoped and loads its rows: every row with a requested identifier, then every row sharing a matched UUID. Other filters still run afterwards in memory, so duplicate detection is unchanged.
+- `Transit/Transit/MCP/Reads/MCPReadCaptureTypes.swift`, `Transit/Transit/MCP/MCPTaskQueryRequest.swift`, `Transit/Transit/MCP/Reads/MCPReadService+CaptureRequest.swift` - `ReadCaptureRequest.taskIdentifierScope`, set from the query's selector for `query_tasks` only.
+- `Transit/Transit/Services/TaskLinks/TaskLinkService.swift` - `graph(in:scopedTo:)` reads every link and removal row but loads only the tasks that are selected or sit at an end of a link.
+- `Transit/Transit/MCP/Reads/MCPReadCaptureBuilder.swift`, `Transit/Transit/MCP/Reads/TaskLinkCaptureIntegration.swift` - use the scoped rows and the scoped graph when the request allows it.
+- `Transit/Transit/MCP/Reads/MCPReadMembership.swift` - project and milestone task lists are empty for a scoped read, so they are neither grouped from a partial set nor read from the to-many side (which would bring back the context leak).
+- `Transit/Transit/Services/TaskConsolidation/TaskConsolidationSavedCapture.swift` - `hasHistory(naming:)`; `captureOriginals` no longer fetches every task when no originals are required. That second change also removes a whole-table fetch from every full list read.
+
+**A read is scoped only when all of these hold:** it is a `.tasks` selection with `.selectedRead` completeness, carries an identifier scope, has no project selectors and no consolidation target, selects no milestone bodies, and, for a full read, none of the matched tasks is named by a consolidation operation. Otherwise it takes the whole-table path exactly as before.
+
+**Approach rationale:** The whole-table path stays as the reference implementation, and the scoped path is accepted only where its projected output is identical. That keeps the change testable by comparison instead of by re-deriving every invariant.
+
+**Alternatives considered:**
+- Skip the link graph for summary reads - saves a little more, but adds a second special case; the scoped graph is already small.
+- Add consolidation participants to the scoped graph instead of falling back - possible, but the participants are only known after the graph is built, and consolidated tasks are rare.
+- Scope filtered lists (status, type, project, milestone) - deferred: priority has a fallback value, search does not translate exactly to a predicate, and `unfinished` often matches most of the table.
+- One reused read context or a cached capture - changes the freshness guarantees of the read path.
 
 ## Regression Test
 
@@ -58,11 +76,41 @@ RESOLUTION_PLACEHOLDER
 
 ## Affected Files
 
-AFFECTED_PLACEHOLDER
+| File | Change |
+|------|--------|
+| `Transit/Transit/MCP/Reads/MCPReadScopedTaskFetch.swift` | New: scoping decision and row fetch |
+| `Transit/Transit/MCP/Reads/MCPReadCaptureBuilder.swift` | Use scoped rows; `scopedTaskFetch` hook (nil disables scoping) |
+| `Transit/Transit/MCP/Reads/MCPReadCaptureTypes.swift` | `ReadTaskIdentifierScope`, `taskIdentifierScope`; `MCPReadCaptureError` moved here for the file-length limit |
+| `Transit/Transit/MCP/Reads/MCPReadService+CaptureRequest.swift` | Sets the scope; static request builder for tests |
+| `Transit/Transit/MCP/MCPTaskQueryRequest.swift` | `identifierScope` |
+| `Transit/Transit/MCP/Reads/TaskLinkCaptureIntegration.swift` | Scoped graph for scoped reads |
+| `Transit/Transit/MCP/Reads/MCPReadMembership.swift` | Empty task lists for scoped reads |
+| `Transit/Transit/Services/TaskLinks/TaskLinkService.swift` | `graph(in:scopedTo:)`, `tasks(withIDs:)` |
+| `Transit/Transit/Services/TaskConsolidation/TaskConsolidationSavedCapture.swift` | `hasHistory(naming:)`; skip the originals fetch when none are required |
+| `Transit/TransitTests/MCPScopedTaskFetchTests.swift` | New regression tests |
+| `Transit/TransitTests/MCPReadCaptureContextReleaseTests.swift` | Three identifier shapes |
+| `Transit/TransitTests/MCPReadServiceTests.swift` | Corruption hook also applied to the scoped fetch |
+| `docs/agent-notes/mcp-server.md` | Notes on the scoped path |
 
 ## Verification
 
-VERIFICATION_PLACEHOLDER
+**Automated:**
+- [x] Regression tests fail before the fix: with the scoped path switched off, the fetch-count tests failed and the comparison test passed (both sides whole-table).
+- [x] Regression tests pass after the fix: 5 tests in `MCPScopedTaskFetchTests`, 14 shapes in `captureReleasesItsContext`.
+- [x] The comparison test detects a wrong scoped graph: with link endpoints deliberately left out of the scoped graph it reported 25 mismatches (temporary change, reverted).
+- [x] Full macOS suite: 2825 tests, one failure, `MCPReadFailureJournalTests.timeoutEvidenceArrivesWhileMainActorRemainsBlocked`. It passed when rerun on its own (8 tests) and failed the same way once on an unrelated branch the day before, on a machine with a load average above 180; treated as load-sensitive, not caused by this change.
+- [x] `make lint`: 0 violations. iOS Simulator build succeeds.
+
+**Measured (Debug build, on-disk store, 2,600 tasks with 30 links and 400 comments, capture plus projection, median of 9):**
+
+| Read of one task by `displayId` | Whole table | Scoped |
+|---|---|---|
+| Summary | 396 ms | 31 ms |
+| Full | 404 ms | 35 ms |
+
+**Manual verification:**
+- Not yet verified in an installed build.
+- Not established: that this removes the read timeouts. The earlier context-leak fix is now running in the installed app (one live `ModelContext` and 2,616 `TransitTask` objects both before and after twelve reads; live heap 46.9 MB to 47.1 MB), so timeouts need to be watched on that build first.
 
 ## Prevention
 
