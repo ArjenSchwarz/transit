@@ -89,4 +89,57 @@ struct TaskCreationResultTests {
     @Test func displayRepresentationFallsBackForUnknownStatus() {
         #expect(subtitle(status: "on-hold") == "Proj • T-5 • On Hold")
     }
+
+    /// Seeds `count` tasks named "Task <index>", a higher index being newer, and returns the
+    /// suggested result names. `missingProject` picks the tasks left without a project.
+    private func suggestedNames(
+        taskCount: Int,
+        missingProject: (Int) -> Bool = { _ in false }
+    ) throws -> [String] {
+        let testContainer = try TestModelContainer()
+        let context = testContainer.context
+        let taskService = TaskService(
+            modelContext: context,
+            displayIDAllocator: DisplayIDAllocator(store: InMemoryCounterStore())
+        )
+        let base = Date.now
+
+        for index in 0..<taskCount {
+            let task = makeTask(in: context, name: "Task \(index)", displayID: index + 1)
+            task.creationDate = base.addingTimeInterval(TimeInterval(index))
+            if missingProject(index) { task.project = nil }
+        }
+
+        return try TaskCreationResultQuery.suggestedEntities(taskService: taskService).map(\.name)
+    }
+
+    private func taskNames(_ indices: [Int]) -> [String] {
+        indices.map { "Task \($0)" }
+    }
+
+    @Test func suggestedEntitiesReturnsNewestTen() throws {
+        let names = try suggestedNames(taskCount: 12)
+
+        #expect(names == taskNames([11, 10, 9, 8, 7, 6, 5, 4, 3, 2]))
+    }
+
+    // T-2081: nil-project tasks among the newest must not consume suggestion slots.
+    @Test func suggestedEntitiesSkipsNewestTasksMissingProjectBeforeCapping() throws {
+        let names = try suggestedNames(taskCount: 12) { $0 >= 8 }
+
+        #expect(names == taskNames([7, 6, 5, 4, 3, 2, 1, 0]))
+    }
+
+    // T-2081: the 10-item cap still applies when skipped tasks are mixed in with valid ones.
+    @Test func suggestedEntitiesCapsAtTenAfterSkippingTasksMissingProject() throws {
+        let names = try suggestedNames(taskCount: 16) { $0 % 4 == 3 }
+
+        #expect(names == taskNames([14, 13, 12, 10, 9, 8, 6, 5, 4, 2]))
+    }
+
+    @Test func suggestedEntitiesIsEmptyWhenEveryTaskIsMissingProject() throws {
+        let names = try suggestedNames(taskCount: 12) { _ in true }
+
+        #expect(names.isEmpty)
+    }
 }
