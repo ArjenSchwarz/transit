@@ -72,6 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- T-2455: MCP reads no longer leave their private `ModelContext` alive. Each read used to keep one more full copy of the task table in memory for the life of the app (725 MB after two days in the installed build), because the capture resolved both sides of the project, milestone and task relationships in one context and SwiftData then never released it. Project and milestone membership lists are now built from the fetched rows (`MCPReadMembership`), with unchanged read output. `MCPReadCaptureContextReleaseTests` covers eleven read shapes.
+
 - T-2349: Task edit save now rejects reassignment to a project a peer already deleted, instead of writing the task into a deleted project. `TaskService.changeProject` validates the target through the committed-storage check used at creation before changing anything, so the whole edit rolls back. A plain peer deletion triggers it; no unsaved local edit is needed. The editor shows its generic save error.
 
 - T-2179: Duplicate milestone and project name reconciliation that deferred because another workflow had unsaved changes now retries once those changes are saved or rolled back, instead of waiting for an unrelated lifecycle or name-change event. The retry runs on the next main-actor turn and never commits another workflow's unsaved changes.
